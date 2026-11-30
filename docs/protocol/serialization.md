@@ -639,7 +639,7 @@ first also carries a 13-byte header:
 | int2 | `1` when the body is plain, `0` when compressed |
 
 Integers are little-endian. A zlib body is `G` and raw DEFLATE, with a `W` after the end mark; an
-LZ4 body is `4` and packages of [int4 uncompressed][int4 compressed][block], each with the last
+LZ4 body is `4` and packages of `[int4 uncompressed][int4 compressed][block]`, each with the last
 64 KiB of the previous one as dictionary. The reference client compresses with LZ4 only a request
 it estimates above 8 KiB, and ABAP answered plain whenever the request was plain.
 
