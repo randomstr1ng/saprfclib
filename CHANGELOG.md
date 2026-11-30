@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-30
+
+### Upgrading
+
+Three changes alter what goes on the wire for code that does not change:
+
+- **basXML is on by default** for function modules whose interface is marked for it
+  (`REMOTE_BASXML_SUPPORTED`), as the reference client calls them. `connect(..., basxml=False)`
+  keeps such calls on the classic records. The metadata request now also asks for that mark.
+- **Record `0x0011` of the logon carries the RFC type** (`E`, an external program), as the
+  reference client sends it, instead of the logon language. The language still goes in
+  `0x0115`; a German logon was checked live.
+- **RFC types 33–40 are read and written** where they were refused before.
+
+New options are off by default: `serialization="columns"` / `"columns-zlib"` must be asked for.
+
 ### Added
 
 - **Column-wise serialization** (`connect(..., serialization="columns")` or
@@ -2264,7 +2280,8 @@ fixtures captured from live SAP systems, but the public API may still change bef
   project and is not this library.
 - Not affiliated with or endorsed by SAP SE. See [NOTICE](NOTICE).
 
-[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/randomstr1ng/saprfclib/compare/v0.1.9...v0.2.0
 [0.1.9]: https://github.com/randomstr1ng/saprfclib/compare/v0.1.8...v0.1.9
