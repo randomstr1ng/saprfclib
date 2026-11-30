@@ -29,6 +29,7 @@ from saprfclib.invoke import (
 )
 from saprfclib.types import RFC_IMPORT, FieldDesc, FunctionDesc
 from tests import _trfc_fixture as trfc_fixture
+from tests._trfc_fixture import _origin_fields
 
 FX = trfc_fixture.FX
 GW = 80  # GW header + RFC marker in front of the TLV body
@@ -77,7 +78,7 @@ SHIP = trfc_fixture.SHIP
 
 
 def _origin(token: bytes) -> TrfcOrigin:
-    return TrfcOrigin(session_token=token, **FX["origin"])
+    return TrfcOrigin(session_token=token, **_origin_fields(FX["origin"]))
 
 
 def _submitted(section: str) -> tuple[str, list[tuple[str, bytes]], bytes]:

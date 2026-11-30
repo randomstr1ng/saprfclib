@@ -107,7 +107,7 @@ The `STFC_STRUCTURE` call above, 3839 bytes serialized, took three rows (1785 + 
 0101 03 01 01 05 04 01 00 03   0103 00 00 0e 09   0106 04 01 00 03 00 0a 02 00 00 00 23
 0514 session token             (as in the logon)
 0007 client address            (the logon's 0x0007, UTF-16LE here)
-0011 language                  (the logon's 0x0011)
+0011 RFC type                  ("E", external program, as in the logon)
 0012 "754"                     (the logon's 0x0012)
 0013 kernel + address          (the logon reply's 0x0013, "793 ", then its 0x0018)
 0008 client host               (the logon's 0x0008)

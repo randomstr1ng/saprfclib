@@ -128,7 +128,7 @@ _NI_ERROR_FALLBACK = (
 def _ni_error_text(payload: bytes) -> str:
     """Pull the router's own message out of an NI_RTERR frame.
 
-    Confirmed by live capture (tests/golden/router/ni_rterr_route_denied.bin): the
+    Live capture (tests/golden/router/ni_rterr_route_denied.bin): the
     frame carries a NUL-separated ``*ERR*`` record — the same shape the gateway
     uses — whose second field is the human-readable reason, for example
     ``saprouter: route permission denied (203.0.113.42 to 10.99.99.99, 3300)``.

@@ -41,7 +41,7 @@ TCP SYN/SYN-ACK/ACK  [frames 1-3]
 ### Wire Format (68 bytes)
 
 Frame coordinates (byte 0 = first byte of the 4-byte NI length prefix); subtract 4 for the
-payload offsets `session.py` uses. Source: `ni_version_request.bin` / `ni_version_response.bin`.
+payload offsets `session.py` uses (`ni_version_request.bin` / `ni_version_response.bin`).
 
 ```
 [0-3]   ni_length       4B  BE uint32 = 64
@@ -97,8 +97,8 @@ All GW frames share the same 4-byte NI header followed by an 80-byte GW body (fo
 ### GW Frame Structure (84-byte frames: 4-byte NI prefix + 80-byte body)
 
 Frame coordinates; the payload offset (NI prefix stripped, as `session.py` and
-`connection.py` index it) is given in brackets. Source: `gw_connect_response.bin`,
-`gw_done_client.bin`, `gw_done_server.bin`.
+`connection.py` index it) is given in brackets (`gw_connect_response.bin`,
+`gw_done_client.bin`, `gw_done_server.bin`).
 
 ```
 [0-3]   ni_length         4B  BE uint32 = 80 (body length, excludes the prefix)
@@ -115,7 +115,7 @@ Frame coordinates; the payload offset (NI prefix stripped, as `session.py` and
 
 The tail's low half is the connection index the gateway assigns in its GW_CONNECT reply
 (`00 01` at frame [82-83] of `gw_connect_response.bin`); the client echoes `FF FF` + that
-index on every later frame (`ffff0001` in `gw_done_client.bin`). Source: `session.py`
+index on every later frame (`ffff0001` in `gw_done_client.bin`; `session.py`
 (`_GW_CONN_IDX_OFFSET`, payload 78) and golden fixture `snc/snc_frame_headers.json`
 ("connection_index").
 
@@ -207,7 +207,7 @@ is behavioural evidence only.
 | 0x0115 | 1 | ASCII "E" | Logon language |
 | 0x0501 | 1 | 0x01 | `0x01` in every LOGON captured, and present in no other frame type. Meaning unknown; constant so far. |
 | 0x0007 | 9 | ASCII "127.0.1.1" | A loopback address, not the client's real one; saprfclib sends the fixed value `127.0.0.1` (`_LOGON_CLIENT_IP`) |
-| 0x0011 | 1 | ASCII "E" | Language (again) |
+| 0x0011 | 1 | ASCII "E" | RFC type: external program (not a language, see below) |
 | 0x0012 | 3 | ASCII "754" | RFC protocol version |
 | 0x0013 | 3 | ASCII "754" | Server RFC version |
 | 0x0008 | 5 | ASCII "host1" | Client hostname |
@@ -222,8 +222,8 @@ is behavioural evidence only.
 function call — it is the protocol-level logon probe. The server processes the credentials and
 returns the logon response (frame 15). `RFCPING` means "validate this connection".
 
-**Note on the logon language (tags 0x0011 / 0x0115):** the wire carries the **one-character
-SAP language code** as a single ASCII byte — `"E"` on both tags in this capture. That single
+**Note on the logon language (tag 0x0115):** the wire carries the **one-character SAP language
+code** as a single ASCII byte — `"E"` in this capture. That single
 character is the whole of what the protocol transports; there is no two-character form on the
 wire.
 
@@ -239,10 +239,12 @@ server refuses both with "Select one of the installed languages" while `E` logs 
 case-insensitive: `AF` and `af` both become `a`. saprfclib did uppercase a one-character code until
 0.2.1, which turned a lowercase key into a different language; it now sends it unchanged.
 
-**`0x0011` differs from `0x0115` in the reference client.** It sent `E` in `0x0011` for every
-logon language tried (`a`, `e`, `AF`, `E`), while `0x0115` carried the requested language.
-saprfclib sends the logon language in both. The server accepted and refused the same logons
-either way, so what `0x0011` controls is not known (open question OQ-C07).
+**`0x0011` is not a language.** It is the sender's RFC type: `E` for an external program, `3`
+for an ABAP system (ABAP's own calls to a registered server carry `3`), `2` for R/2, `R` for a
+registered external server. The reference client sent `E` there for every logon language tried
+(`a`, `e`, `AF`, `E`), while `0x0115` carried the requested language. saprfclib sent the logon
+language in both until it was found to be the type; it now sends `E`, as the reference client
+does. The logon in English, which put `E` in both, is why the two looked alike.
 
 The SDK behaves the same way. Its `LANG` handling converts any input longer than one character
 through the SAP kernel's language routine before the logon frame is built, and refuses the
@@ -304,13 +306,12 @@ calls on one connection still skip the round-trip, and nothing is shared between
 that never identified themselves.
 
 This matches the reference client, which populates its `sysId` attribute from the same
-sys-id tag and therefore also reports it empty on a 7.52 logon that omits it — confirmed
-live. The reference does split the instance name in `0x0008` into an internal SID/sysnr
+sys-id tag and therefore also reports it empty on a 7.52 logon that omits it (live). The reference does split the instance name in `0x0008` into an internal SID/sysnr
 (last two `_`-separated tokens, fixed-width, unvalidated) for routing and trace identity,
 but it keeps that internal and never surfaces it as the connection's `sys_id`; so this
 library does not derive one either. A caller that genuinely needs the SID on such a system
-should read it from the authoritative source — `RFC_SYSTEM_INFO`'s `RFCSYSID` (confirmed
-`"NPL"` live, with `RFCDEST` equal to the `0x0008` instance name) — and treat it as a
+should read it from the authoritative source — `RFC_SYSTEM_INFO`'s `RFCSYSID` (`"NPL"`
+live, with `RFCDEST` equal to the `0x0008` instance name) — and treat it as a
 derived value from an explicit call, not a logon attribute.
 
 ### The `0x0101` encoding header (live 7.52)
@@ -493,7 +494,7 @@ LOGON is accepted, and its value in a reference trace has a stable 9-byte prefix
 so it is host-derived rather than random — a random one drew silence. The second
 `[ASSUMED]` label covers this.
 
-*Source: a reference-client trace against the authors' own system, then confirmed by capturing this library sending the same
+*From a reference-client trace against the authors' own system, and a capture of this library sending the same
 shape and the server accepting it — `tests/golden/framing/wrfc_logon_accepted.bin`.
 The password field is documented under "Password scrambling" below; on wRFC the
 scrambled body is single-byte, matching the rest of the request.*
@@ -557,8 +558,8 @@ frame therefore replays successfully; the seed provides no anti-replay property.
 
 **Password codepage:** a 13-character ASCII password produces exactly 13 scrambled bytes,
 which means the password is scrambled as **single-byte** characters even though the session
-negotiated `4103` (UTF-16LE) for every other string. `saprfclib` uses single-byte, confirmed
-by a live logon. Behaviour for non-ASCII passwords is untested — treat it as an open question.
+negotiated `4103` (UTF-16LE) for every other string. `saprfclib` uses single-byte, and a
+live logon succeeds with it. Behaviour for non-ASCII passwords is untested — treat it as an open question.
 
 ---
 
@@ -567,12 +568,12 @@ by a live logon. Behaviour for non-ASCII passwords is untested — treat it as a
 | Finding | Evidence | Confidence |
 |---------|----------|------------|
 | Codepage negotiated in NI_VERSION at offset 24 | Frame 4 proposes "1100", frame 6 selects "4103" | HIGH — live capture |
-| Codepage 4103 = UTF-16LE (Unicode mode) | Confirmed in frames 6 and 13 | HIGH — live capture |
+| Codepage 4103 = UTF-16LE (Unicode mode) | Frames 6 and 13 | HIGH — live capture |
 | COM_HEAD only in the logon frame | Frame 14 has it; frames 19/21/24/35 do not | HIGH — live capture |
 | Connection handle = 8-byte ASCII decimal | Frame 9 assigns "75568442", reused in all later frames | HIGH — live capture |
 | Logon TLV uses 0x0114 / 0x0111 / 0x0117 for client / user / password | Frame 14 TLV parse | HIGH — live capture |
 | Password field is tag 0x0117, 17 bytes for a 13-character password | Frame 14 TLV parse | HIGH — live capture |
-| 0x0117 = `seed(4B) + scramble(pw, seed)` — a reversible cipher, not a hash | Derived, then confirmed by a live logon reaching READY | HIGH |
+| 0x0117 = `seed(4B) + scramble(pw, seed)` — a reversible cipher, not a hash | A live logon reaching READY | HIGH |
 | Server response carries SID (0x0450), release (0x0012), user (0x0150) — on kernel 793 | Frame 15 TLV parse | HIGH — live capture |
 | A 7.52 server sends no 0x0450/0x0452/0x0453 at all; sys_id is legitimately empty | `signon_incomplete_752_response.bin` | HIGH — live capture |
 | Logon always calls RFCPING as its probe (tag 0x0102 in the logon TLV) | Frame 14 | HIGH — live capture |
@@ -596,7 +597,6 @@ seen, and none is likely, since every value in one is short.
 |---|----------|---------|-------|
 | OQ-C02 | Tag 0x0106 (11 bytes): codepage negotiation detail | MEDIUM | Present in both request and response; binary content not decoded |
 | OQ-C03 | Tag 0x0101 (8 bytes): bytes 1–2 of the response, and the meaning of the client's value `0301010101010000` | MEDIUM | Response bytes 0, 3, 4–7 are decoded under "The `0x0101` encoding header"; bytes 1–2 need a big-endian capture |
-| OQ-C07 | Tag 0x0011 in the logon request | LOW | The reference client sends `E` there whatever the logon language; saprfclib sends the logon language. A logon where the two lead to different results would show what it controls |
 | OQ-C06 | Tag 0x0161 (1 byte) in the logon reply | LOW | Always `00` so far (kernels 793 and 916); a system where it differs would show what it means |
 
 ---
@@ -629,5 +629,5 @@ To implement the logon handshake in `saprfclib`:
 
 ---
 
-*Source: live capture of an `STFC_CONNECTION` session, SAP NetWeaver 7.58, sysnr=00, port 3300.*
+*From a live capture of an `STFC_CONNECTION` session, SAP NetWeaver 7.58, sysnr=00, port 3300.*
 *See also: [Framing](framing.md), [Serialization](serialization.md).*

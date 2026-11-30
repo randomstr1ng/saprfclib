@@ -140,6 +140,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tag `0x0011` carries the RFC type, not the language.** saprfclib sent the logon language in
+  it, so a German logon declared itself as type `D`. It now sends `E`, an external program, as
+  the reference client does whatever the language, in the logon, in tRFC/bgRFC call headers and
+  in callback answers. The language travels in `0x0115` as before. `TrfcOrigin.language` is
+  renamed `rfc_type`.
+
 - **Compressed table rows (`0x0304`) are restored to full width.** A sender cuts such a row
   after its last byte and the receiver repeats that byte to the declared width; saprfclib took
   the short row as it came, so a table sent this way (ABAP's `ARFC_DEST_SHIP` `STATE` rows)
@@ -292,6 +298,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   damaged-reply case and the reconnecting tRFC retry.
 
 ### Documentation
+
+- framing.md lists which tags carry the partner's attributes (host, system ID and number,
+  description, client, user, language, RFC type, releases, addresses, program, codepages).
+- Docs and code comments no longer label facts "confirmed" or "Source:"; the capture, fixture
+  or probe behind a fact is still named where it is stated.
 
 - framing.md: the meaning of the gateway-header bytes (request types, flag bytes, CPI-C and SAP
   return codes), of tags `0x0128`/`0x0131` (SAP Passport), `0x0160`, `0x0337`, `0x0421`,

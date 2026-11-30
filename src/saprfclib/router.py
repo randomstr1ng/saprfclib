@@ -20,8 +20,8 @@
 #
 # DON'T-HAND-ROLL split:
 #   - parse_route_string is PURE STRING PARSING and is fully verified offline.
-#   - build_ni_route wire format CONFIRMED from live capture 2026-06-27 (TRANS-02).
-#   - parse_sapms_server_list CONFIRMED from live capture 2026-06-27 (TRANS-03).
+#   - build_ni_route wire format from live capture 2026-06-27 (TRANS-02).
+#   - parse_sapms_server_list from live capture 2026-06-27 (TRANS-03).
 #     Per-server entry fields whose purpose is unclear carry the uncertainty
 #     label at their definition; see the entry layout table below.
 from __future__ import annotations
@@ -64,7 +64,7 @@ _PASSWORD_MARKER = "P"
 
 # NI_ROUTE control marker.
 #
-# The NI_ROUTE payload built below is CONFIRMED — live capture 2026-06-27, golden
+# The NI_ROUTE payload built below comes from a live capture 2026-06-27, golden
 # fixture tests/golden/router/ni_route_payload.bin, byte-exact. (An older comment
 # here called it unconfirmed; that predated the capture and contradicted
 # build_ni_route's own docstring.)
@@ -328,7 +328,7 @@ def parse_sapms_server_list(frame: bytes) -> list[tuple[str, int]]:
     derived from the binary IP field (4-byte BE at entry offset 137) not the
     ASCII hostname string (which may be a FQDN rather than a routable address).
 
-    Field layout confirmed from wire capture 2026-06-27 (TRANS-03):
+    Field layout from wire capture 2026-06-27 (TRANS-03):
       tests/golden/router/sapms_server_list.bin (598 bytes, 3 entries × 160 bytes).
     Semantic field annotations in tests/golden/router/sapms_server_list.json.
 
@@ -533,7 +533,7 @@ class MessageServerClient:
 #   0x44  40  fromname         — ASCII; the client's own name.
 #   0x6c   2  service number   — network order.
 #
-# Source: SAP GUI performing a group logon, reproduced by this library against the
+# Per SAP GUI performing a group logon, reproduced by this library against the
 # live message server, which answered errorno 0 and returned the server list
 # (golden fixtures tests/golden/router/sapms_*.bin). An earlier probe concluded "0x43
 # must be 3" and "msgtype 0 gets no reply"; both were wrong (the sweep never tried 8,
@@ -683,7 +683,7 @@ def parse_ms_list_reply(frame: bytes) -> list[dict[str, str]]:
 
         GROUP=PUBLIC|HOSTNAME=host|PORT=3200|SNC=p:CN=...
 
-    Source: tests/golden/router/sapms_serverlist_reply.bin and
+    From tests/golden/router/sapms_serverlist_reply.bin and
     sapms_grouplist_reply.bin, both captured from a live exchange.
     """
     body = frame[4:] if frame[4 : 4 + 12] == _SAPMS_MAGIC_FULL else frame
@@ -819,7 +819,7 @@ class MessageServerHttpError(SapRfcError):
 def parse_ms_http_logon(body: str) -> list[tuple[str, str, int, str]]:
     """Parse ``/msgserver/text/logon`` into (service, host, port, extra) rows.
 
-    Source: tests/golden/router/ms_http_logon_v12.txt. Tab-separated, one row per
+    From tests/golden/router/ms_http_logon_v12.txt. Tab-separated, one row per
     service; the first two lines are the format version and the instance name.
     Rows that do not parse are skipped rather than failing the whole response —
     the service list is open-ended and a future release adding a row must not
@@ -842,7 +842,7 @@ def parse_ms_http_logon(body: str) -> list[tuple[str, str, int, str]]:
 def parse_ms_http_lglist(body: str) -> list[tuple[str, str, int]]:
     """Parse ``/msgserver/text/lglist`` into (group, host, port) rows.
 
-    Source: tests/golden/router/ms_http_lglist.txt.
+    From tests/golden/router/ms_http_lglist.txt.
     """
     groups: list[tuple[str, str, int]] = []
     for line in body.splitlines()[1:]:

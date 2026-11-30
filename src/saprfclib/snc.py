@@ -72,11 +72,11 @@ _MAX_FRAME_BYTES = 128 * 1024 * 1024
 
 assert _SNC_HDR.size == _SNC_HEADER_SIZE  # header struct must be exactly 0x18 bytes
 
-# Context ID used in SNC frames (confirmed from live pyrfc capture 2026-07-XX: D-24).
+# Context ID used in SNC frames (live pyrfc capture 2026-07-XX: D-24).
 _SNC_CTX_ID = 3
 # --- QOP field of handshake frames (header offset 0x16, BE16) ----------------
 # bits 1-2 = minimum, bits 3-4 = maximum, bits 5-6 = level in use. Only handshake
-# frames (FR_INIT / FR_ACCEPT) carry it; data frames carry 0. Source: golden fixture
+# frames (FR_INIT / FR_ACCEPT) carry it; data frames carry 0. Golden fixture
 # snc/snc_frame_headers.json — a reference client sends 0x3a/0x7a for snc_qop=1,
 # 0x5c/0x7c for 2 and 0x7e/0x7e for 3, 8 and 9; the server answered 0x7e.
 _QOP_MAX_AVAILABLE = 3  # privacy: both mechanisms provide confidentiality
@@ -98,7 +98,7 @@ assert _SNC_HANDSHAKE_QOP == 0x7E
 # Layout: BE32 slot bitmask, then for every set bit a BE16 length and the slot's
 # bytes. Only slot 0 is sent: BE16 mechanism id (3), then the target name as a GSS
 # exported-name token (RFC 2743 section 3.2): 04 01 | BE16 OID length | mechanism
-# OID | BE32 name length | DN DER. Source: golden fixture snc/snc_frame_headers.json
+# OID | BE32 name length | DN DER. Golden fixture snc/snc_frame_headers.json
 # (first client frame of every capture).
 _SAP_SNC_OID = b"\x06\x06\x2b\x24\x03\x01\x25\x01"
 _SNC_EXT_SLOT0 = b"\x00\x00\x00\x01"
@@ -185,7 +185,7 @@ def _build_snc_ext_header(partner_dn_str: str) -> bytes:
 def _get_snc_adapter_info(lib: ctypes.CDLL) -> bytes:
     """Return the SNC adapter info string sent as app_data in FR_INIT frames.
 
-    The string identifies the SNC adapter. Confirmed from live pyrfc SNC capture
+    The string identifies the SNC adapter. Live pyrfc SNC capture
     (D-24): CommonCryptoLib sends "Internal SNC-Adapter (Rev 1.1) to CommonCryptoLib".
     sapcr_sncinfo is the sncinfo CLI entry point and crashes when called without
     arguments — do not call it.
@@ -199,7 +199,7 @@ class SncFrameType(IntEnum):
     FR_INIT = 2  # client → server handshake init token (proxy capture confirmed)
     FR_ACCEPT = 4  # server → client handshake accept token (proxy capture confirmed)
     # server → client, no token and no data: the acceptor completed on the
-    # initiator's last token without producing one of its own. Source: live capture
+    # initiator's last token without producing one of its own. Live capture
     # 2026-11-10, Kerberos SNC handshake (client's final FR_INIT answered by type 5).
     FR_ACCEPT_ACK = 5
     PLAIN = 7  # data frame, QOP 1 (authentication only, no protection)
@@ -906,7 +906,7 @@ class SncTransport:
         self._gss: GssMechanism = gss_binding
         # Handshake QOP triple (minimum, maximum, in use). snc_qop q in 1..3 asks for
         # min = use = q and max = the maximum available; 8 and 9 both yield 3/3/3.
-        # Source: golden fixture snc/snc_frame_headers.json.
+        # Golden fixture snc/snc_frame_headers.json.
         level = _PROTECTION_LEVEL[_QOP_PROTECTION[self._qop]]
         if self._qop in (SncQop.AUTH_ONLY, SncQop.INTEGRITY, SncQop.PRIVACY):
             self._qmin, self._qmax, self._quse = level, _QOP_MAX_AVAILABLE, level
@@ -958,7 +958,7 @@ class SncTransport:
     def _build_gw_snc_frame(self, snc_frame: bytes, *, handshake: bool = False) -> bytes:
         """Wrap an SNC frame in the 80-byte GW type-0x06CB envelope.
 
-        Source: golden fixture snc/snc_frame_headers.json (reference client):
+        Golden fixture snc/snc_frame_headers.json (reference client):
           [0:2]   06 CB    GW frame type
           [2]     02       version
           [4:6]   FF FF
@@ -994,7 +994,7 @@ class SncTransport:
         """Strip the 80-byte GW header; return the SNC frame bytes.
 
         Server frames carry GW_HDR(80B) + SNC_FRAME without a trailing size tag
-        (D-24: confirmed from live capture — server does not append the 8-byte
+        (D-24: live capture — server does not append the 8-byte
         trailer that the client adds in _build_gw_snc_frame). parse_snc_frame
         reads exactly hdrlen+toklen+datalen bytes and ignores any suffix, so
         returning raw[80:] is safe for both cases.
@@ -1036,7 +1036,7 @@ class SncTransport:
                     # The acceptor still has to consume our last token; it confirms
                     # with an empty ACCEPT_ACK frame, and the gateway refuses data
                     # sent before that frame was read ("SEND_DATA in state
-                    # RECEIVE_WAIT_FOR_DATA"). Source: live capture 2026-11-10.
+                    # RECEIVE_WAIT_FOR_DATA"). Live capture 2026-11-10.
                     ft, _ctx, _qop, token, app = self._recv_snc_frame()
                     if ft != int(SncFrameType.FR_ACCEPT_ACK) or token or app:
                         raise SncError("SNC partner did not acknowledge the handshake")
@@ -1113,7 +1113,7 @@ class SncTransport:
         protection = _LEVEL_PROTECTION[self._quse]
         if protection is SncFrameType.PRIVACY:
             # gss_wrap → PRIVACY (type 9). Encrypted token goes in the gss_token
-            # field (token_len), not app_data — confirmed from proxy capture
+            # field (token_len), not app_data — proxy capture
             # (PRIVACY frame has token_len=320, data_len=0). SEC-04.
             wrapped = self._gss.wrap(payload)
             self._send_snc_frame(SncFrameType.PRIVACY, gss_token=wrapped)
@@ -1133,7 +1133,7 @@ class SncTransport:
         own SNC data frame and sends it in a GW frame of type 0x0608 — [24:32] zero,
         [48:52] the SNC frame's length, no trailer — then an 80-byte header-only
         frame of type 0x0609 with byte 10 = 0, [28:32] = 0x00000100 and
-        [48:52] = 00 00 85 00. Source: golden fixture framing/multiframe_request_snc.
+        [48:52] = 00 00 85 00. Golden fixture framing/multiframe_request_snc.
         """
         if not self._established or not self._use_gw:
             raise SncError("chunked send requires an established GW-envelope SNC channel")
@@ -1199,7 +1199,7 @@ class SncTransport:
             raise SncError("SNC frame protected below the required minimum")
         if frame_type == int(SncFrameType.PRIVACY):
             # PRIVACY: encrypted data is in gss_token (token_len field), data_len=0.
-            # Source: golden fixture snc/snc_frame_headers.json (type-9 data frames).
+            # Golden fixture snc/snc_frame_headers.json (type-9 data frames).
             return self._gss.unwrap(gss_token)
         if frame_type == int(SncFrameType.INTEGRITY):
             self._gss.verify_mic(app_data, gss_token)

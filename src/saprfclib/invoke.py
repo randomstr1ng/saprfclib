@@ -92,7 +92,7 @@ __all__ = [
     "unit_state_from_wire",
 ]
 
-# TLV tag constants (confirmed from golden fixtures + framing.md)
+# TLV tag constants (golden fixtures, framing.md)
 _TAG_CALL_START = 0x0502  # empty: RFC call-start marker
 _TAG_RFC_VERSION = 0x000B  # RFC version string "754" UTF-16LE
 _TAG_FUNC_NAME = 0x0102  # function name UTF-16LE
@@ -173,7 +173,7 @@ _logger = logging.getLogger(__name__)
 # uses. Confirmed live twice:
 #   empty:      0x3c02 | 0x3c05 '<ET_DATA>' | 0x3c05 '</ET_DATA>' | 0x3c02
 #   populated:  0x3c05 '<ET_DATA>' | 0x3c05 '<item><LINE>a|b|c</LINE></item></ET_DATA>'
-# Sources: tests/golden/framing/rfc_read_table_response.bin and
+# From tests/golden/framing/rfc_read_table_response.bin and
 # basxml_et_data_response.bin (the latter contributed via issue #29).
 #
 # NOT to be confused with SAP's BASXML, which issue #18 tracks and which is NOT
@@ -200,14 +200,14 @@ _SAPCOMPRESS_HDR = 8  # [4B LE uncompressed length][algo][2B magic][config]
 _LZ_WRAPPER = 8  # bytes preceding the SAPCOMPRESS stream in a joined 0x0305 payload
 _TAG_DM_TABLE_ID = 0x0330  # 4B BE uint32 DM table tracking ID (getNextDMTableId counter)
 
-# Response-only tags (confirmed from golden response fixture)
+# Response-only tags (golden response fixture)
 _TAG_RESPONSE_START = 0x0500  # empty: response start marker
 _TAG_RETURN_CODE = 0x0420  # 4B BE uint32 return code (0=success)
 
 # Exception tags. 0x0417 doubles as the "this is an exception" marker and the ABAP
 # message number; 0x0401 carries the exception name.
 #
-# CONFIRMED by three live exception replies:
+# Three live exception replies:
 #   RFC_READ_TABLE on a table it will not read (kernel 793):
 #     0x0415 'DA'  0x0416 'E'  0x0417 '131'  0x0411 'T001'  0x0401 'TABLE_NOT_AVAILABLE'
 #   RFC_GET_FUNCTION_INTERFACE for a non-RFC-enabled FM (kernels 793 and 742):
@@ -226,13 +226,13 @@ _TAG_EXCEPTION_MSG_CLASS = 0x0415  # message class, e.g. "FL"
 _TAG_EXCEPTION_MSG_TYPE = 0x0416  # message type, e.g. "E"
 _TAG_EXCEPTION_MSG_NUMBER = 0x0417  # same tag as the marker above
 _TAG_EXCEPTION_MSG_V1 = 0x0411  # first message variable
-# CONFIRMED: V2-V4 do follow V1 consecutively. Previously inferred from 0x0411,
+# V2-V4 do follow V1 consecutively. Previously inferred from 0x0411,
 # because no capture carried more than one variable. A purpose-built RFM raising
 # MESSAGE e398(00) WITH four DISTINCT values put each one in its own tag --
 # 'ALPHA1' in 0x0411, 'BRAVO2' in 0x0412, 'CHARLIE3' in 0x0413, 'DELTA4' in
 # 0x0414. Distinct values matter: four copies of one string would have parsed
 # identically with the tags in any order.
-# Source: golden fixture exception_msg_variables_response.bin, A4H kernel 793.
+# Golden fixture exception_msg_variables_response.bin, A4H kernel 793.
 _TAG_EXCEPTION_MSG_V2 = 0x0412
 _TAG_EXCEPTION_MSG_V3 = 0x0413
 _TAG_EXCEPTION_MSG_V4 = 0x0414
@@ -269,7 +269,7 @@ _TAG_EXCEPTION_TEXT = 0x0402
 # ";W=SAPMSSY1,E=703,H=2,N=1;S=REMOTE_FUNCTION_CALL,P=S...". Not parsed - the field
 # layout is unconfirmed and nothing needs it.
 
-# RFC version string (confirmed from golden fixture)
+# RFC version string (golden fixture)
 _RFC_VERSION = b"754"
 
 
@@ -563,7 +563,7 @@ def build_invoke_request(
     ``transactional=True`` builds a call as it travels inside a tRFC submit's DATA
     table: no 0x0512, no 0x0205 declarations (nothing comes back) and no 0x0330 DM
     table ids.
-    Source: tRFC captures of the reference client, tests/golden/trfc/.
+    From tRFC captures of the reference client, tests/golden/trfc/.
 
     TLV order (framing.md §"RFC Function Call Sequence"; live capture, golden fixture
     framing/stfc_connection_request.bin):
@@ -578,7 +578,7 @@ def build_invoke_request(
              (0x0301 carries the param name; 0x0330 = DM table ID counter)
       0xFFFF empty: terminator
 
-    Direction routing (Pitfall 3: caller perspective, CONFIRMED):
+    Direction routing (Pitfall 3: caller perspective):
       RFC_EXPORT (0x02): ABAP EXPORTING → server sends back → 0x0205 decl only
       RFC_IMPORT (0x01): ABAP IMPORTING → caller sends → 0x0201+0x0203 (scalar/struct)
       RFC_CHANGING (0x03): caller sends AND receives → 0x0205 decl + 0x0201+0x0203 value
@@ -595,7 +595,7 @@ def build_invoke_request(
     Param values are encoded via codec.encode(rfctype, value, field) — Pitfall 2:
     let the codec handle UTF-16 length math (code units, not chars).
     """
-    # Encode version string as UTF-16LE (confirmed from golden fixture: b"754" -> 37 00 35 00 34 00)
+    # Encode version string as UTF-16LE (golden fixture: b"754" -> 37 00 35 00 34 00)
     if isinstance(version, str):
         version_bytes = version.encode("utf-16-le")
     else:
@@ -665,7 +665,7 @@ def build_invoke_request(
             # A deep structure, or a table-typed parameter outside TABLES: one XML
             # element between two empty 0x3c02 records, in 0x3c05 records of at most
             # XML_CHUNK_BYTES. An empty table is still sent, as an empty element.
-            # Source: live captures of the reference client, 2026-11-26
+            # Live captures of the reference client, 2026-11-26
             # (tests/golden/serialization/deep_*, xmlparam module docstring).
             # Inside a tRFC/qRFC unit the serialized call carries the same brackets
             # (live capture of the reference client submitting a unit, 2026-11-26).
@@ -715,7 +715,7 @@ def build_invoke_request(
             parts.append(tlv_record(_TAG_PARAM_NAME, field.name.encode("utf-16-le")))
             parts.append(tlv_record(_TAG_PARAM_VALUE, encoded))
 
-    # Terminator: tag(2) + len(2) + close_tag(2) — confirmed from golden fixture
+    # Terminator: tag(2) + len(2) + close_tag(2) — golden fixture
     parts.append(tlv_record(_TAG_TERMINATOR))
 
     return b"".join(parts)
@@ -780,7 +780,7 @@ class TrfcOrigin:
     """Who sends a tRFC call: the header of every serialized call in DATA.
 
     Each value mirrors the logon (tRFC captures, tests/golden/trfc/): the
-    client's own logon values (0x0007 address, 0x0011 language, 0x0012 release,
+    client's own logon values (0x0007 address, 0x0011 RFC type, 0x0012 release,
     0x0008 host, 0x0130 program) and from the server's logon reply its 0x0013
     kernel release followed by its 0x0018 address (one record, 0x0013) and its
     0x0006 host. Strings travel as UTF-16LE.
@@ -788,7 +788,7 @@ class TrfcOrigin:
 
     session_token: bytes
     client_ip: str
-    language: str
+    rfc_type: str
     client_release: str
     client_host: str
     program: str
@@ -807,7 +807,7 @@ class TrfcOrigin:
                 tlv_record(0x0106, _TRFC_HDR_CODEPAGE),
                 tlv_record(0x0514, self.session_token),
                 tlv_record(0x0007, u(self.client_ip)),
-                tlv_record(0x0011, u(self.language)),
+                tlv_record(0x0011, u(self.rfc_type)),
                 tlv_record(0x0012, u(self.client_release)),
                 tlv_record(0x0013, u(self.partner_kernel + self.partner_ip)),
                 tlv_record(0x0008, u(self.client_host)),
@@ -1222,7 +1222,7 @@ def bgrfc_ship_params(
 # every small integer tried against BGRFC_CHECK_UNIT_STATE_SERVER failed an ABAP
 # assertion instead of being rejected as a bad parameter.
 #
-# Source: live wire behaviour against A4H kernel 793. Each value below was sent
+# Live wire behaviour against A4H kernel 793. Each value below was sent
 # to BGRFC_CHECK_UNIT_STATE_SERVER on a fresh connection and the server answered
 # with a state rather than asserting (2026-09-04); the outbound tRFC value is
 # additionally confirmed as what a reference client sends for a type 'T' unit,
@@ -1238,7 +1238,7 @@ BGRFC_UNIT_KIND_TRFC_INBOUND = 1409196106
 # counter-intuitive -- the unit is going into the SAP system -- but it is what a
 # reference client puts on the wire: a captured type 'T' submit carries
 # UNIT_KIND 1409196105 (tRFC outbound), and its confirm for the same unit
-# carries the same value. Source: SDK trace, A4H kernel 793, 2026-09-07.
+# carries the same value. From SDK trace, A4H kernel 793, 2026-09-07.
 #
 # Guessing inbound here is not caught by a state query, because
 # BGRFC_CHECK_UNIT_STATE_SERVER accepts all four values and answers NOT_FOUND for
@@ -1544,7 +1544,7 @@ def parse_invoke_response(
     """Parse a RFC invoke response TLV stream and return a native-typed dict.
 
     Walks the TLV stream with bounds-checking (T-04-RESP, mirrors session._parse_tlv).
-    Classification logic (confirmed from stfc_exception_response.bin golden fixture):
+    Classification logic (stfc_exception_response.bin golden fixture):
       - Tag 0x0417 present → AbapApplicationError (ABAP exception)
       - Tag 0x0420 non-zero and no exception tags → AbapSystemFailure
       - Tag 0x0420 == 0 → success; walk 0x0201/0x0203 pairs and decode values
@@ -1804,7 +1804,7 @@ def _xml_unescape(text: str) -> str:
 
     What the server sends: ``& < > " '`` as decimal character references (``&#38;``,
     ``&#60;``, ``&#62;``, ``&#34;``, ``&#39;``) and every other character as itself, in
-    UTF-8. Source: live capture, tests/golden/serialization/
+    UTF-8. Live capture, tests/golden/serialization/
     basxml_character_references.json.
 
     Everything else follows the XML 1.0 grammar rather than that one observation:

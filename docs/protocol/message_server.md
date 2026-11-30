@@ -15,8 +15,8 @@ live message server, see "Binary protocol" below.
 
 ## Ports — there is no formula for a modern system
 
-**Source:** SAP, *TCP/IP Ports of All SAP Products* (SAP Help Portal, Security
-guide). Cross-checked against a live scan of A4H on 2026-08-31.
+From SAP, *TCP/IP Ports of All SAP Products* (SAP Help Portal, Security guide), and a live
+scan of A4H on 2026-08-31.
 
 The message server appears in that table **twice**, and the difference is the
 whole story:
@@ -57,7 +57,7 @@ What `connect()` does today (`_ms_port_or_raise` in `connection.py`):
   3600–3699 (such as the SCS default 9310) is treated as absent.
 - With neither, the connection is refused with an error asking for `msserv`.
 
-### The other ports, and what confirms them
+### The other ports, and how they are known
 
 | Port | Service | Formula | Status |
 |------|---------|---------|--------|
@@ -69,8 +69,8 @@ What `connect()` does today (`_ms_port_or_raise` in `connection.py`):
 | 44400–44499 | Message server HTTPS | `444<NN>`, `ms/https_port_<n>` | documented; not enabled on A4H |
 | 3299 | SAProuter | fixed | documented |
 
-`saprfclib`'s gateway derivation — `(4800 if snc else 3300) + sysnr` — is
-confirmed by both the table and the message server's own service list. Note the
+`saprfclib`'s gateway derivation — `(4800 if snc else 3300) + sysnr` — agrees
+with both the table and the message server's own service list. Note the
 `<NN>` there is the **application server's** instance number, unlike the message
 server's.
 
@@ -261,7 +261,7 @@ code on the strength of one capture that happened to use the other opcode.
 ---
 
 ## SAProuter route acknowledgement
-Confirmed against a live SAProuter (version 40.4) on 2026-08-31.
+Against a live SAProuter (version 40.4) on 2026-08-31.
 
 After the `NI_ROUTE` frame, the router answers **before** it begins forwarding:
 
@@ -336,7 +336,7 @@ that checks `pw`. The destination entry carries an empty password.
 is never SNC-protected by the router layer, the route frame on it is plaintext, and
 everything after `NI_PONG` is forwarded unchanged. A client therefore needs nothing
 router-specific for SNC; end-to-end SNC to the gateway runs through the routers as is,
-including inside a router-SNC leg (all confirmed live). A router-to-router SNC failure
+including inside a router-SNC leg (all live). A router-to-router SNC failure
 reaches the client as `NI_RTERR` with return code -104 and the text
 `SNC processing failed` (`ni_rterr_snc_failure.bin`).
 

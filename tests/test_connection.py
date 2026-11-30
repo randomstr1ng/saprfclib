@@ -931,19 +931,31 @@ def test_rfcping_raises_when_no_return_code_is_present() -> None:
 
 
 def test_logon_request_carries_the_requested_language() -> None:
-    """Tag 0x0011 holds the one-character SAP code as a single ASCII byte.
+    """Tag 0x0115 holds the one-character SAP code as a single ASCII byte.
 
-    Source: golden fixture tests/golden/framing/logon_request.json (rfc_lang 'E').
+    Golden fixture tests/golden/framing/logon_request.json (rfc_lang 'E').
     """
     tlv = Connection._build_logon_request(
         client="001", user="DEVELOPER", passwd="secret", lang="D", seed=1
     )
-    assert _tlv_ext_value(tlv, 0x0011) == b"D"
+    assert _tlv_ext_value(tlv, 0x0115) == b"D"
 
 
 def test_logon_language_defaults_to_english() -> None:
     tlv = Connection._build_logon_request(client="001", user="DEVELOPER", passwd="secret", seed=1)
-    assert _tlv_ext_value(tlv, 0x0011) == b"E"
+    assert _tlv_ext_value(tlv, 0x0115) == b"E"
+
+
+def test_0x0011_is_the_rfc_type_not_the_language() -> None:
+    """The reference client sends "E" (external program) there whatever the language.
+
+    Live capture for #66: "E" in 0x0011 for the logon languages a, e, AF and E alike.
+    """
+    for lang in ("D", "d", "EN", "E"):
+        tlv = Connection._build_logon_request(
+            client="001", user="DEVELOPER", passwd="secret", lang=lang, seed=1
+        )
+        assert _tlv_ext_value(tlv, 0x0011) == b"E", lang
 
 
 def test_a_one_character_language_is_sent_as_given() -> None:
@@ -977,7 +989,7 @@ def test_unusable_language_codes_are_rejected(bad: str) -> None:
 
 
 def test_logon_request_accepts_an_iso_language() -> None:
-    """connect(lang="EN") reaches the wire as b"E" on both language tags."""
+    """connect(lang="EN") reaches the wire as b"E" in 0x0115."""
     tlv = Connection._build_logon_request(
         client="001", user="DEVELOPER", passwd="secret", lang="EN", seed=1
     )
@@ -1015,17 +1027,17 @@ def _tlv_ext_value(stream: bytes, want: int) -> bytes:
     raise AssertionError(f"tag 0x{want:04x} not found")
 
 
-def test_logon_request_sets_language_on_both_tags() -> None:
-    """0x0115 and 0x0011 both carry the language byte.
+def test_logon_request_sets_the_language_and_the_rfc_type() -> None:
+    """0x0115 carries the language byte, 0x0011 the RFC type "E".
 
-    Source: golden fixture tests/golden/framing/logon_request.bin — both tags hold
-    b"E" for a logon in English.
+    Golden fixture tests/golden/framing/logon_request.bin holds b"E" on both for a logon
+    in English; the #66 capture separates them.
     """
     tlv = Connection._build_logon_request(
         client="001", user="DEVELOPER", passwd="secret", lang="D", seed=1
     )
     assert _tlv_ext_value(tlv, 0x0115) == b"D"
-    assert _tlv_ext_value(tlv, 0x0011) == b"D"
+    assert _tlv_ext_value(tlv, 0x0011) == b"E"
 
 
 def test_golden_logon_fixture_carries_the_language_on_both_tags() -> None:

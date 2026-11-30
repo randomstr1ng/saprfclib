@@ -5,7 +5,7 @@
 """Logon language code handling (issue #8).
 
 The RFC logon frame carries a one-character SAP language code — golden fixture
-tests/golden/framing/logon_request.bin holds b"E" on TLV tags 0x0115 and 0x0011.
+tests/golden/framing/logon_request.bin holds b"E" on TLV tag 0x0115.
 The SDK additionally accepts a two-character ISO code on its LANG option and
 converts it before building the frame; saprfclib.language reproduces that.
 

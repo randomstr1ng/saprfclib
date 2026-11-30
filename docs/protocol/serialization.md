@@ -195,8 +195,8 @@ value = wire_bytes.decode('utf-16-le')  # → "20260626"
 - Each byte holds two decimal digits: high nibble = more significant digit, low nibble = less significant digit.
 - The final *nibble* of the last byte is the sign: `0x0C` = zero or positive, `0x0D` = negative.
 - The field always holds an odd number of digit nibbles (`width * 2 - 1`): the last byte is
-  one digit in the high nibble plus the sign in the low nibble. Source: `type_bcd_p15_2`
-  (P15.2, 8 bytes) and `bcd_sign.json` (23 digits, 12 bytes).
+  one digit in the high nibble plus the sign in the low nibble (`type_bcd_p15_2`,
+  P15.2, 8 bytes; `bcd_sign.json`, 23 digits, 12 bytes).
 - A value with fewer digits is zero-filled from the left; `codec._encode_bcd` encodes 1234
   in a 3-byte field as `01 23 4C`. **[ASSUMED]** for a declared even precision — every
   capture so far has an odd digit count; a P-field with even precision would settle it.
@@ -235,7 +235,7 @@ first. 123.45 at 3 bytes with 2 decimals encodes as `12 34 5C`.
 
 **More fraction digits than the field holds** are rounded **half away from zero**, as the
 reference client does: 1.005 → 1.01, −1.005 → −1.01, 0.125 → 0.13, 1.004 → 1.00 at two
-decimals. A value that rounds to zero keeps its sign: −0.004 is sent as `…00 0D`. Source: live
+decimals. A value that rounds to zero keeps its sign: −0.004 is sent as `…00 0D` (live
 capture 2026-11-25, fixture `bcd_rounding.json` (the reference client's bytes for nine inputs,
 with the server's echo).
 
@@ -251,9 +251,9 @@ rather than through `Decimal.scaleb`, which would round to the context precision
 ```hex
 00 00 00 08 00 00 05 0C  -- BCD(15,2): digits=000000080000050, sign=0x0C (positive) → 800000.50
                           -- 8 bytes = ceil((15+1)/2); digit pairs MSD→LSD, last nibble = sign
-                          -- Source: BAPI_FLIGHT_GETLIST FLIGHT_LIST.PRICE; port 3300 offset 0x44D
+                          -- BAPI_FLIGHT_GETLIST FLIGHT_LIST.PRICE; port 3300 offset 0x44D
 ```
-This live capture confirms the packed-BCD scheme (2 digits/byte, sign in
+This live capture shows the packed-BCD scheme (2 digits/byte, sign in
 the low nibble of the last byte, 0x0C=positive) on real SAP wire bytes. Fixture:
 `tests/golden/serialization/type_bcd_p15_2.{bin,json}`; the negative nibble `0x0D` is in
 `bcd_sign.json`.
@@ -351,7 +351,7 @@ wire_bytes = struct.pack('<d', value)
 
 **Live capture 2026-06-26:** RFCINT4=65536 was serialized as `00 00 01 00` — 4-byte little-endian signed integer. IMPORTSTRUCT offset 24 in STFC_STRUCTURE frame.
 
-**Independently confirmed by arithmetic (STFC_CHANGING golden pair).** The request
+**The STFC_CHANGING golden pair shows it by arithmetic.** The request
 carries `START_VALUE`=`0a000000` and `COUNTER`=`01000000`; the response carries
 `RESULT`=`0b000000` and `COUNTER`=`02000000`. STFC_CHANGING returns
 `RESULT = START_VALUE + COUNTER` and increments `COUNTER`, so read little-endian the
@@ -588,8 +588,8 @@ rounds: more significant digits than the width holds, or an out-of-range exponen
 
 `RFC_GET_FUNCTION_INTERFACE` reports DECFLOAT16 as `EXID = 'a'` and DECFLOAT34 as
 `EXID = 'e'`. `a` was missing from the EXID table, so DECFLOAT16 parameters failed to
-parse and were dropped from the descriptor entirely. Source: the 2026-08-31 capture behind
-`decfloat_response.bin`; the mapping lives in `_EXID_TO_RFCTYPE` in `src/saprfclib/metadata.py`.
+parse and were dropped from the descriptor entirely (the 2026-08-31 capture behind
+`decfloat_response.bin`); the mapping lives in `_EXID_TO_RFCTYPE` in `src/saprfclib/metadata.py`.
 
 #### Finding a DECFLOAT-typed function module
 
@@ -746,7 +746,7 @@ refuses a date in the 1582 gap and a space instead of `T`. saprfclib returns tha
 ## Hex Examples
 
 Examples marked **[live]** are from live STFC_STRUCTURE capture, SAP A4H, 2026-06-26.
-Examples marked **[synthetic]** are constructed; wire byte order confirmed but value/context is illustrative.
+Examples marked **[synthetic]** are constructed; the byte order is the captured one, the value and context are illustrative.
 
 ### INT4 (65536 as RFCTYPE_INT) **[live]**
 ```hex

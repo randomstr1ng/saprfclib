@@ -15,7 +15,7 @@
 #   _build_type_desc            -- recursive STRUCTURE/TABLE -> nested TypeDesc (META-02)
 #   get_function_desc           -- cache-hit short-circuit; uncached live fetch deferred to Phase 4
 #
-# META-01 CONFIRMED (live capture 2026-06-27): RFC_GET_FUNCTION_INTERFACE PARAMS table
+# META-01 (live capture 2026-06-27): RFC_GET_FUNCTION_INTERFACE PARAMS table
 # columns: PARAMCLASS, PARAMETER, TABNAME, FIELDNAME, EXID, POSITION, OFFSET,
 # INTLENGTH, DECIMALS, DEFAULT, PARAMTEXT, OPTIONAL.
 # EXID is a single-char string code ('C'=CHAR, 'I'=INT4, etc.), not an integer.
@@ -289,7 +289,7 @@ class MetadataCache:
 #
 # [ASSUMED — parameter/table shapes pending live metadata capture; RESEARCH A3 /
 # META-01.] Only the FUNCNAME import parameter is needed for MVP; the PARAMS
-# result table shape is confirmed by the live capture gated in Task 3. FUNCNAME is
+# result table shape comes from the live capture gated in Task 3. FUNCNAME is
 # a CHAR(30) field: nuc_length 30 bytes / uc_length 60 bytes (UTF-16, 2 bytes per
 # char — RESEARCH Pitfall 2: code-unit lengths, never len(str)).
 BOOTSTRAP_GET_FUNCTION_INTERFACE: FunctionDesc = FunctionDesc(
@@ -312,15 +312,15 @@ BOOTSTRAP_GET_FUNCTION_INTERFACE: FunctionDesc = FunctionDesc(
 # --------------------------------------------------------------------------- #
 # Result-table parse (META-01) + recursive TypeDesc (META-02)
 # --------------------------------------------------------------------------- #
-# META-01 CONFIRMED (live capture 2026-06-27): 12-column PARAMS table.
+# META-01 (live capture 2026-06-27): 12-column PARAMS table.
 # EXID is a single-char string code — map to RFCTYPE int via _EXID_TO_RFCTYPE.
 # OFFSET = unicode byte offset; INTLENGTH = unicode byte length.
 # nuc values derived: char-like types halve (UTF-16 = 2x); binary types same.
 _COL_PARAMETER = "PARAMETER"  # parameter name
 _COL_PARAMCLASS = "PARAMCLASS"  # direction class: 'I'=IMPORT, 'E'=EXPORT, 'C'=CHANGING, 'T'=TABLES
 _COL_EXID = "EXID"  # type code string: 'C'=CHAR, 'I'=INT4, etc.
-_COL_INTLENGTH = "INTLENGTH"  # unicode byte length (confirmed from live capture)
-_COL_OFFSET = "OFFSET"  # unicode byte offset (confirmed from live capture)
+_COL_INTLENGTH = "INTLENGTH"  # unicode byte length (live capture)
+_COL_OFFSET = "OFFSET"  # unicode byte offset (live capture)
 _COL_DECIMALS = "DECIMALS"  # BCD decimal places
 _COL_TABNAME = "TABNAME"  # structure/table type name
 _COL_DEFAULT = "DEFAULT"  # default value, as text
@@ -367,7 +367,7 @@ _EXID_TO_RFCTYPE: dict[str, int] = {
     "s": RFCTYPE_INT2,
     "b": RFCTYPE_INT1,
     "u": RFCTYPE_STRUCTURE,
-    # DECFLOAT16 arrives as 'a'. Confirmed by live capture on 2026-08-31: a custom
+    # DECFLOAT16 arrives as 'a'. Live capture on 2026-08-31: a custom
     # remote-enabled function module on A4H (kernel 793) with seven DECFLOAT16
     # parameters returned EXID 'a' for every one of them, while its DECFLOAT34
     # parameters returned 'e' as this table already had. Before this entry existed
@@ -382,7 +382,7 @@ _EXID_TO_RFCTYPE: dict[str, int] = {
     # as 'u'. This entry used to read 'v' as DECFLOAT16, an [ASSUMED] guess, so every
     # deep structure parameter was typed as an 8-byte decimal with no layout.
     "v": RFCTYPE_STRUCTURE,
-    "e": RFCTYPE_DECF34,  # confirmed by the same 2026-08-31 capture
+    "e": RFCTYPE_DECF34,  # the same 2026-08-31 capture
     "g": RFCTYPE_STRING,
     "y": RFCTYPE_XSTRING,
     "8": RFCTYPE_INT8,
@@ -441,7 +441,7 @@ def _text_or_none(row: dict[str, Any], column: str) -> str | None:
 def _parse_params_row(row: dict[str, Any]) -> FieldDesc:
     """Map one RFC_GET_FUNCTION_INTERFACE PARAMS row to a FieldDesc (META-01).
 
-    Column layout confirmed from live capture 2026-06-27. EXID is a string type
+    Column layout from live capture 2026-06-27. EXID is a string type
     code; OFFSET/INTLENGTH are unicode byte values. nuc values are derived:
     char-like types (CHAR/DATE/TIME/NUM/STRING) halve the unicode width; binary
     types keep the same size. type_desc is left None; _build_type_desc attaches
@@ -454,7 +454,7 @@ def _parse_params_row(row: dict[str, Any]) -> FieldDesc:
     makes the server reject the call with CALL_FUNCTION_ILLEGAL_P_TYPE.  The
     direction is what decides: PARAMCLASS 'T' means the wire carries a table.
 
-    Source: golden fixture tests/golden/framing/rfc_read_table_response.bin —
+    Golden fixture tests/golden/framing/rfc_read_table_response.bin —
     RFC_READ_TABLE's DATA / FIELDS / OPTIONS params (all PARAMCLASS 'T') are
     transported as 0x0301(name) 0x0330(dm_id) 0x0302(row_size,row_count)
     0x0304(rows)…, i.e. the TABLE tag sequence, never as a 0x0203 scalar value.

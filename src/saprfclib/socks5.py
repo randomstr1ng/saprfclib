@@ -91,10 +91,10 @@ ATYP_IPV6 = 0x04
 
 # Authentication method numbers.
 AUTH_NONE = 0x00  # RFC 1928 §3: "NO AUTHENTICATION REQUIRED".
-AUTH_SAP_JWT = 0x80  # SAP custom method. Source: SAP-docs cd15837 (X'80').
+AUTH_SAP_JWT = 0x80  # SAP custom method. Per SAP-docs cd15837 (X'80').
 AUTH_NO_ACCEPTABLE = 0xFF  # RFC 1928 §3: server rejects every offered method.
 
-# SAP JWT sub-negotiation. Source: SAP-docs cd15837 / ConnectivitySocks5ProxySocket.
+# SAP JWT sub-negotiation. Per SAP-docs cd15837 / ConnectivitySocks5ProxySocket.
 _JWT_SUBNEG_VERSION = 0x01  # "Authentication method version - currently 1".
 _AUTH_SUCCESS = 0x00  # SOCKS5_AUTHENTICATION_SUCCESS_BYTE.
 

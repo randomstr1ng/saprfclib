@@ -83,7 +83,7 @@ data is passed through without inspection.
 
 ---
 
-## Full Wire Stack (Confirmed by Live Capture)
+## Full Wire Stack
 
 ```
 TCP stream
@@ -118,7 +118,7 @@ Offset  Length  Notes
                   initialisation phase, 0x40 stateless, 0x80 no state check
  11      2      zero in all 85 frames observed
  13      1      FRAME SEQUENCE NUMBER within one response, 1-based. 0 on client
-                  requests and on empty 06CE frames. Confirmed: a 22-frame reply
+                  requests and on empty 06CE frames. A 22-frame reply
                   numbered its frames 1..22 consecutively with no exceptions.
  14      2      zero in all 85 frames observed
  16      1      info flags 3: 0x01 the frame carries a codepage (set on server
@@ -181,7 +181,7 @@ Offset  Length  Notes
  72      4      0x49 0x01 0x00 0x00 in gw_connect_response.bin
 ```
 
-*Sources: `gw_connect_response.bin` for the registration-response values, plus a
+*From `gw_connect_response.bin` for the registration-response values, plus a
 differential analysis over 85 GW-framed captures — every golden fixture, a
 2-frame `RFC_READ_TABLE` reply and a 22-frame one.*
 
@@ -264,7 +264,7 @@ Offset  Length   Name          Notes
 
 **IMPORTANT:** COM_HEAD appears **only on the logon frame** (session establishment). RFC function
 call frames (STFC_CONNECTION, etc.) start the TLV stream directly after the RFC marker — no
-COM_HEAD. This was confirmed by live capture: COM_HEAD found only in frame 14 (logon); all
+COM_HEAD. In the live capture COM_HEAD is only in frame 14 (logon); all
 subsequent frames (16, 19, 21, ...) start TLV immediately.
 
 ### COM_HEAD (12 bytes)
@@ -382,11 +382,38 @@ tRFC exchange in `tests/golden/trfc/trfc_reference.json`.
 | 0x5000, 0x5001 | established | Parameters in the newer column-wise serialization ([trfc.md](trfc.md#the-0x5001-block-of-2026-07-05)) |
 | 0xFFFF    | capture     | TLV stream terminator (empty record, mandatory last)                 |
 
+#### Tags that carry the partner's attributes
+
+A logon reply, and the header of every call ABAP sends, describe the sending side. Several
+attributes have two tags; a receiver takes whichever arrives.
+
+| Attribute | Tags | Value seen |
+|-----------|------|------------|
+| destination | `0x0006` | `ZSAPRFCLIB_BXML` on calls from ABAP to a registered server |
+| host | `0x0002`, `0x0453` | the application server's host |
+| system ID | `0x0003`, `0x0450` | `A4H` |
+| system number | `0x0010`, `0x0452` | `00` |
+| system description | `0x0135`, `0x0451` | `DEMOSYSTEM` |
+| client | `0x0114`, `0x0134`, `0x0151` | `001` |
+| user | `0x0009`, `0x0111`, `0x0150` | `DEVELOPER` |
+| language | `0x0115`, `0x0152` | `E` |
+| RFC type | `0x0011` | `E` external program, `3` ABAP system (handshake.md) |
+| release | `0x0012` | `816` |
+| kernel release | `0x0013` | `916 `, followed in a call header by the address |
+| IP address | `0x0007` | dotted IPv4 |
+| address, IPv6 form | `0x0018` | the address as text |
+| program | `0x0130` | the calling program, e.g. `SAPLBGRFC_EXTERN` |
+| codepage | `0x0101` bytes 4–7 | `4103` |
+| system codepage | `0x0106` bytes 0–3 | `4103` |
+
+`0x0126` (4 bytes, a number), `0x0129` (up to 41 characters), `0x0117` and `0x0163` (empty) are
+read by receivers but feed none of these attributes; what they carry is not established.
+
 ---
 
 ## RFC Function Call Sequence
 
-Confirmed by live STFC_CONNECTION capture. Golden fixtures:
+From a live STFC_CONNECTION capture. Golden fixtures:
 `tests/golden/framing/stfc_connection_request.bin`, `stfc_connection_response.bin`.
 
 ### Request (client → server)
@@ -511,7 +538,7 @@ Row shape observed is the shortcut form: one `<LINE>` element holding the whole
 delimited row. The documented alternative puts one element per field. Both work under
 the same rule — whatever elements an `<item>` contains become that row's keys.
 
-Multi-row is confirmed by capture, not inferred. A ten-row `T100` read arrives as ten
+Multi-row is captured, not inferred. A ten-row `T100` read arrives as ten
 `<item>` elements split across two `0x3c05` fragments of 9 and 773 bytes, the first
 holding only the opening tag — so **fragment boundaries fall wherever the server
 chooses, not on item boundaries**. Golden fixture:
@@ -647,7 +674,7 @@ nothing it sends selects it, and only the July capture under Known Gaps in trfc.
 
 ### Exception Response (server → client when ABAP exception raised)
 
-Confirmed from live STFC_EXCEPTION call capture (2026-06-28). Golden fixture:
+From a live STFC_EXCEPTION call capture (2026-06-28). Golden fixture:
 `tests/golden/framing/stfc_exception_response.bin` (128 bytes).
 
 ```
@@ -665,7 +692,7 @@ The exception NUMBER is the ABAP MESSAGE number (3-digit "000" when no explicit 
 
 ### Server registration (registered server → gateway)
 
-Confirmed from live capture — golden fixture
+From a live capture — golden fixture
 `tests/golden/framing/server_registration_request.bin` (457 bytes including the NI header).
 
 Parameter checks `saprfclib` applies when an `RfcServer` is created and before it registers
@@ -713,7 +740,7 @@ NI header (4B) + GW header (0x0601 GW_CONNECT)
 (acceptance flag), [40:48] = gateway-assigned ASCII connection handle (e.g.
 `36964135`), [78:80] ffff→0004 (accepted tail).
 
-**Registration socket as `RfcServer.serve_forever()` drives it** — confirmed from a live
+**Registration socket as `RfcServer.serve_forever()` drives it** — from a live
 NW RFC SDK capture (2026-10-27, program ID `ZFTNT_SIGTEST`, A4H gateway). Golden fixtures:
 `server_ni_init_client_long_progid.bin`, `server_reg_waiting.bin`,
 `server_dispatch_done.bin`, `server_listen_end.bin`. Offsets are payload offsets (NI header
@@ -790,7 +817,7 @@ bounds-checked TLV walker, never with offset arithmetic that trusts a length fie
 
 ### CHANGING Parameter Encoding
 
-Confirmed from live STFC_CHANGING capture (2026-06-28). Golden fixtures:
+From a live STFC_CHANGING capture (2026-06-28). Golden fixtures:
 `tests/golden/framing/stfc_changing_request.bin` (260B),
 `tests/golden/framing/stfc_changing_response.bin` (336B).
 
@@ -840,7 +867,7 @@ Server → client (response: COUNTER=2, RESULT=11):
 
 ### STRUCTURE Parameter Encoding
 
-Confirmed from STFC_STRUCTURE capture (2026-06-28). Golden fixtures:
+From an STFC_STRUCTURE capture (2026-06-28). Golden fixtures:
 `tests/golden/framing/stfc_structure_request.bin` (526B),
 `tests/golden/framing/stfc_structure_response.bin` (1438B).
 
@@ -901,7 +928,7 @@ XSTRING fields are base64-encoded within the XML.
 
 #### Binary format (0x0301 / 0x0302 / 0x0304) — flat CHAR-based TABLES params
 
-Used for TABLES parameters with flat structure (no STRING/XSTRING). Confirmed from
+Used for TABLES parameters with flat structure (no STRING/XSTRING). From an
 RFC_READ_TABLE capture (2026-06-28). Golden fixtures:
 `tests/golden/framing/rfc_read_table_request.bin` (354B),
 `tests/golden/framing/rfc_read_table_response.bin` (6091B).
@@ -942,7 +969,7 @@ The CPIC-side conversions are internal data-format handling (8-bit byte represen
 native format), not wire framing — they leave no trace in the bytes.
 
 **Open question:** connecting directly to port 3200 (dispatcher rather than gateway) — does the
-APPC header still appear? Not confirmed by capture. Port 3300 is the path every client tested
+APPC header still appear? Not captured. Port 3300 is the path every client tested
 uses by default, so this has not been exercised.
 
 ---
@@ -952,7 +979,7 @@ uses by default, so this has not been exercised.
 ```python
 import struct
 
-NI_HEADER_SIZE = 4  # confirmed by every golden fixture
+NI_HEADER_SIZE = 4  # every golden fixture
 
 # RFC eyecatcher (EBCDIC "RFC000000000")
 RFC_COM_HEAD = bytes([0xD9, 0xC6, 0xC3] + [0xF0] * 9)  # 12 bytes
@@ -996,7 +1023,7 @@ def parse_tlv(data: bytes, offset: int = 0) -> tuple[int, bytes, int]:
 
 ## Hex Example
 
-**Source:** `tests/golden/framing/stfc_connection_request.bin` (740 bytes)
+From `tests/golden/framing/stfc_connection_request.bin` (740 bytes).
 Live capture SAP A4H sysnr=00 port=3300, STFC_CONNECTION call.
 
 **Note on offsets:** the left column is the offset from byte 0 of the frame (NI prefix
@@ -1239,8 +1266,8 @@ classic TCP connections: the frame has not been captured over SNC or WebSocket R
 
 ## Known Gaps
 
-Items where the wire behaviour is documented but incompletely confirmed, or confirmed but not
-yet implemented. Each states what is known, what is not, and the consequence of the gap.
+Items where the wire behaviour is documented but only partly established, or established but
+not yet implemented. Each states what is known, what is not, and the consequence of the gap.
 
 ### SAProuter NI_ROUTE prefix
 Layout, the multi-router correction and where the client connects: see
@@ -1392,7 +1419,7 @@ also carries a second table (`FIXED_VALUES`), so the `DFIES_TAB` byte range must
 | 378 | `INTTYPE` | C(1) | ABAP internal type code — width-unit hint only, **not** enough to type a field |
 
 !!! warning "Type from DATATYPE, not INTTYPE"
-    `INTTYPE` is ambiguous: on a live system (confirmed against `DD03L` and a
+    `INTTYPE` is ambiguous: on a live system (checked against `DD03L` and a
     29,454-structure export) `INT4`, `INT2`, `INT1` and `RAW` all report `INTTYPE`
     `'X'`. Typing a field by `INTTYPE` alone decodes every integer as raw bytes.
     The 4-character `DATATYPE` disambiguates them, so the RFCTYPE comes from
@@ -1578,7 +1605,7 @@ Two header fields **do** track continuation, and neither can drive the loop.
 | bytes 17–20, BE int32 | `-1` | `500` |
 | bytes 60–63, BE uint32 | `0` | `1` |
 
-Confirmed by a 591337-byte reply on A4H kernel 793 that arrived as **22 frames**:
+Shown by a 591337-byte reply on A4H kernel 793 that arrived as **22 frames**:
 all twenty-one continuing frames read `-1`/`0`, the last read `500`/`1`. A
 two-frame capture could not have established this — with two frames, "continues
 the response" and "does not end the stream" are the same statement, so a real
@@ -1592,7 +1619,7 @@ it is broader than "another frame follows", and a loop keyed on it would wait
 forever on a refused logon.
 
 So reassembly is driven by the stream's own `0xFFFF` terminator, which is
-confirmed structure and answers exactly the question being asked.
+established structure and answers exactly the question being asked.
 `invoke.tlv_stream_status` classifies a buffer three ways, and only the middle one
 reads another frame:
 
@@ -1707,7 +1734,7 @@ rather than zero.
 
 ### Message variables, and a free-text tag that does not exist
 
-`0x0411`–`0x0414` carry message variables V1–V4, consecutively. Confirmed against
+`0x0411`–`0x0414` carry message variables V1–V4, consecutively, on
 a purpose-built RFM on A4H kernel 793:
 
 ```abap
@@ -1730,12 +1757,12 @@ values together. Fixture `exception_msg_variables_response.bin`.
 
 **`0x040B` is removed.** It had been carried as a free-text message tag, never
 observed in any capture, and tried *first* when resolving the message — ahead of
-`0x0402`, which is captured and confirmed on kernel 752. It was kept on the
+`0x0402`, which is captured on kernel 752. It was kept on the
 reasoning that dropping an untested fallback is no better evidenced than keeping
 it, which was sound while nothing had been aimed at it. This capture aims at it
 directly: a reply carrying a genuine four-variable message is exactly what would
 populate a free-text tag, and `0x040B` is absent. One untested guess outranking
-one confirmed fact is the wrong way round.
+one captured fact is the wrong way round.
 
 **Kernel 793 sends no assembled message text for a classic exception at all** —
 `0x0402` is absent too. The client is expected to build the sentence from the
@@ -1781,7 +1808,7 @@ being reported as an exception with nothing to say.
 `0x0417` is the marker: its presence is what makes a response an exception rather than a
 result (an exception response carries no `0x0420` at all). It holds the message number —
 3 characters, e.g. `"000"`, `"341"`. The mapping to *exception key* and *message number*
-was confirmed by matching a `RAISE EXAMPLE` in ABAP against the captured frame, and again
+was established by matching a `RAISE EXAMPLE` in ABAP against the captured frame, and again
 against `FU_NOT_FOUND` from `RFC_GET_FUNCTION_INTERFACE` for a non-remote-enabled module.
 
 **The tag carrying the key is not the same on every release.** Kernel 793 puts it in

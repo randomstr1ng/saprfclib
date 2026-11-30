@@ -82,6 +82,13 @@ def use_fixture_metadata(monkeypatch, conn=None) -> None:
         monkeypatch.setattr(conn, "_desc_for", _desc_for)
 
 
+def _origin_fields(origin: dict) -> dict:
+    """The fixture's origin as TrfcOrigin fields: its "language" key holds 0x0011, the RFC type."""
+    fields = dict(origin)
+    fields["rfc_type"] = fields.pop("language")
+    return fields
+
+
 def forged_inbound_trfc(tid: str, func_name: str, *more: str) -> bytes:
     """An ARFC_DEST_SHIP LUW of calls with no values, in STATE / DATA rows.
 
@@ -90,7 +97,7 @@ def forged_inbound_trfc(tid: str, func_name: str, *more: str) -> bytes:
     """
     from saprfclib.invoke import TrfcOrigin, build_trfc_call, build_trfc_request
 
-    origin = TrfcOrigin(session_token=bytes(16), **FX["origin"])
+    origin = TrfcOrigin(session_token=bytes(16), **_origin_fields(FX["origin"]))
     calls = [
         (name, build_trfc_call(name, FunctionDesc(name, []), {}, origin))
         for name in (func_name, *more)
