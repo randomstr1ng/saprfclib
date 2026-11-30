@@ -58,6 +58,7 @@ from saprfclib.basxml import (
     encode_bxml,
 )
 from saprfclib.codec import RFCTYPE_TABLE, decode, encode
+from saprfclib.columns import block_value, column_payload, decode_columns
 from saprfclib.connection import (
     _TAG_PASSWORD,
     _TAG_USER,
@@ -291,80 +292,6 @@ def _wrap_in_0608(rfc_data: bytes, gw_handle: bytes) -> bytes:
     frame[76:78] = b"\xff\xff"
     frame[78:80] = b"\x00\x01"
     return bytes(frame) + rfc_data
-
-
-def _extract_5001_params(data: bytes) -> dict[str, str]:
-    """Parse tag 0x5001 compact param block → IMPORTING CHAR param values.
-
-    [ASSUMED] format — no committed capture contains a 0x5001 block; a capture of SAP
-    calling a registered server with IMPORTING CHAR parameters would settle it:
-      [0:14]  stream header: '$' magic (0x24) + 'H' (0x48) + 12 bytes flags
-      [14..]  Entry stream:
-              0x54 [name_len 1B] [name_ascii] = type-spec (EXPORTING from server)
-              0x51 [name_len 1B] [name_ascii] = IMPORTING param (value follows)
-              0x44 = DDic type descriptor (a variable-length block; not a
-                     declaration entry)
-              0x45 = end marker
-      After 0x44 DDic block: value compMode 0x43 'C' for CHAR type:
-              0x43 [len_lo 1B] [0x80] [len bytes ASCII value]
-              LE int16 = (0x80<<8)|len_lo = 0x8000|len → high bit = compressed flag,
-              N = LE int16 & 0x7FFF bytes of ASCII content.
-
-    Only CHAR-type params are decoded (compMode 0x43 pattern); other types (INT, FLOAT,
-    DATE, STRING, TABLE, ...) are not decoded from this block. The request's
-    0x0201/0x0203 pairs, when present, are decoded first (``_decode_request``).
-    """
-    params: dict[str, str] = {}
-    pos = 14  # skip 14-byte header
-    n = len(data)
-    pending: list[str] = []
-
-    while pos + 1 < n:
-        entry_type = data[pos]
-        if entry_type not in (0x54, 0x51):
-            break
-        if pos + 2 > n:
-            break
-        name_len = data[pos + 1]
-        pos += 2
-        if pos + name_len > n:
-            break
-        name = data[pos : pos + name_len].decode("ascii", "replace")
-        pos += name_len
-        if entry_type == 0x51:
-            pending.append(name)
-
-    # pos now past all declarations; scan for each pending param's value:
-    # pattern: 0x43 [val_len_1B] 0x80 [val_bytes] 0x45
-    #
-    # Values are consumed in order, so pos only moves forward and the whole loop
-    # is linear in the frame -- as long as a failed search stops it. It did not:
-    # when no value was found for a name, pos stayed put and the next name
-    # rescanned the same bytes to the end, making the cost quadratic in
-    # attacker-controlled input. A 269 KB frame carrying 800 declarations and no
-    # values took six seconds of CPU, and this runs on every inbound frame a
-    # registered server receives.
-    #
-    # Stopping is also the correct answer, not just the fast one: a search that
-    # failed over a region will fail identically for every later name, because it
-    # covers exactly the same bytes.
-    for name in pending:
-        found = False
-        i = pos
-        while i + 3 < n:
-            if data[i] == 0x43 and data[i + 2] == 0x80:
-                val_len = data[i + 1]
-                val_end = i + 3 + val_len
-                if val_end < n and data[val_end] == 0x45:
-                    params[name] = data[i + 3 : val_end].decode("ascii", "replace")
-                    pos = val_end + 1
-                    found = True
-                    break
-            i += 1
-        if not found:
-            break
-
-    return params
 
 
 # Gateway ports, per SAP's "TCP/IP Ports of All SAP Products":
@@ -1347,9 +1274,7 @@ class RfcServer:
         descriptor, or dedup short-circuit caller), returns an empty dict — no
         deserialization is attempted.
 
-        Registered-server inbound path: SAP encodes params in a 0x5001 compact
-        block (no 0x0201/0x0203 pairs). When the primary walk finds nothing, fall
-        back to ``_extract_5001_params`` which decodes the compact ASCII format.
+        A column-wise call (records 0x5000 / 0x5001) is read with columns.py.
         """
         if func_desc is None:
             return {}
@@ -1391,15 +1316,15 @@ class RfcServer:
                 if field is not None:
                     request[field.name] = decode_bxml_parameter(field, node)
 
-        # Registered-server inbound: 0x5001 compact param block (no 0x0201/0x0203)
-        if not request:
-            tags = _parse_tlv_stream(tlv)
-            raw_5001 = tags.get(0x5001)
-            if raw_5001 is not None:
-                for name, value_str in _extract_5001_params(raw_5001).items():
-                    field = name_to_field.get(name.upper())
-                    if field is not None:
-                        request[field.name] = value_str
+        # A column-wise call (columns.py): read against the descriptor. ABAP never sent
+        # one to a registered server in any destination setting tried (2026-11-30);
+        # a client that offered it in its logon would.
+        container = column_payload(_iter_tlv_records(tlv))
+        if container is not None:
+            for name, block in decode_columns(container).params.items():
+                field = name_to_field.get(name)
+                if field is not None:
+                    request[field.name] = block_value(field, block)
 
         return request
 

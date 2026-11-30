@@ -48,6 +48,13 @@ from saprfclib.basxml import (
     encode_bxml,
 )
 from saprfclib.codec import _default_field_value, decode, encode
+from saprfclib.columns import (
+    block_value,
+    column_payload,
+    column_records,
+    decode_columns,
+    encode_columns,
+)
 from saprfclib.compress import DecompressError, sapcompress_compress_lzh, sapcompress_decompress
 from saprfclib.exceptions import (
     AbapApplicationError,
@@ -560,8 +567,14 @@ def build_invoke_request(
     version: bytes = _RFC_VERSION,
     transactional: bool = False,
     basxml: bool = False,
+    columns: int = 0,
 ) -> bytes:
     """Build the RFC invoke TLV payload (from offset 80 onward, NOT the GW header).
+
+    ``columns`` (the format word the logon agreed on, 0 for none) sends the call
+    column-wise (columns.py), as the reference client does once the logon agreed on it: no 0x0205 declarations, the parameters wanted
+    back and the values in records 0x5000 / 0x5001 (live capture 2026-11-30,
+    tests/golden/serialization/columns.json).
 
     ``basxml=True`` sends the values as one basXML document (basxml.py) in place of
     the 0x0201/0x0203, table and 0x3c05 records; the declarations stay. That is how
@@ -619,7 +632,7 @@ def build_invoke_request(
     # Emit 0x0205 decls for params the server should return (EXPORT, CHANGING, TABLES).
     # Direction bit 1 set (0x02, 0x03, 0x07) means the server returns the parameter.
     for field in desc.parameters:
-        if transactional:
+        if transactional or columns:
             break
         if field.direction in (RFC_EXPORT, RFC_CHANGING, RFC_TABLES):
             parts.append(tlv_record(_TAG_EXPORT_DECL, field.name.encode("utf-16-le")))
@@ -648,6 +661,9 @@ def build_invoke_request(
     # DM table IDs assigned by the shared helper so the response parser can map
     # tag 0x0335 back to a parameter name (see dm_table_ids).
     _dm_ids = {name: dm for dm, name in dm_table_ids(desc, params).items()}
+    if columns and transactional:
+        raise NotImplementedError("a column-wise call inside a tRFC unit has not been captured")
+    basxml = basxml and not columns
     if basxml and transactional:
         raise NotImplementedError("a basXML call inside a tRFC unit has not been captured")
     document: list[tuple[FieldDesc, Any]] = []
@@ -672,7 +688,7 @@ def build_invoke_request(
         else:
             continue  # optional param not supplied by caller — skip
 
-        if basxml:
+        if basxml or columns:
             document.append((field, value))
         elif travels_as_xml(field):
             # A deep structure, or a table-typed parameter outside TABLES: one XML
@@ -731,6 +747,11 @@ def build_invoke_request(
     if basxml:
         # Plain, as ABAP sends it; the reference client deflates (basxml.py).
         parts.extend(bxml_records(encode_bxml(document)))
+    if columns:
+        wanted = [
+            f.name for f in desc.parameters if f.direction in (RFC_EXPORT, RFC_CHANGING, RFC_TABLES)
+        ]
+        parts.extend(column_records(encode_columns(wanted, document), fmt=columns))
 
     # Terminator: tag(2) + len(2) + close_tag(2) — golden fixture
     parts.append(tlv_record(_TAG_TERMINATOR))
@@ -1666,6 +1687,14 @@ def parse_invoke_response(
             result[match_field.name] = decode_xml_parameter(match_field, payload)
         else:
             result[match_field.name] = decode_basxml_table(payload, match_field.name)
+
+    # A connection that agreed on the column-wise serialization is answered that way.
+    container = column_payload(_iter_tlv_records(resp))
+    if container is not None:
+        for name, block in decode_columns(container).params.items():
+            cw_field = param_map.get(name)
+            if cw_field is not None:
+                result[cw_field.name] = block_value(cw_field, block)
 
     # A call made in basXML is answered in basXML: every parameter in one document.
     document = bxml_body(_iter_tlv_records(resp))

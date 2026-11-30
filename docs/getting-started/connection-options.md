@@ -225,6 +225,11 @@ connection is opened, because reading such a value by truthiness would turn `"0"
   credentials redacted.
 - `metadata_cache=` — share function descriptions between connections.
 - `call_limits=` — bound what one call may send; see [Limiting call arguments](#limiting-call-arguments).
+- `serialization="columns"` or `"columns-zlib"` — offer the column-wise serialization in the
+  logon, as the NW RFC SDK does with `SERIALIZATION_FORMAT=CB_SERIALIZATION`. A server that
+  agrees answers every call on the connection that way. With `"columns-zlib"` every request is
+  deflated and the server deflates its answers: 5000 rows of `STFC_STRUCTURE` took 12 KB each
+  way instead of 400 KB, and half the time, on a LAN. Not over WebSocket RFC.
 - `basxml=False` — call every function module with the classic records. By default a module
   whose interface is marked for basXML is called with its values as one binary basXML
   document, as the reference client calls it (the SDK's `NO_BASXML` switches that off).

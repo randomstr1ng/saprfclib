@@ -284,6 +284,7 @@ first will hide the bug, because the walk returns before it can drift.
 | 0x0151 | 6 | "001" | Client number |
 | 0x0152 | 2 | "E" | Language |
 | 0x0016 | 8 | "1100" | Client codepage as reported |
+| 0x0160 | 2 | `21 d1` / `a3 d1` | Only when the client offered the column-wise serialization: the format it agrees to, echoed ([Serialization](serialization.md#column-wise-serialization-0x5000-0x5001)) |
 | 0x0161 | 1 | 0x00 | Meaning not known; sent by kernels 793 and 916, right after `0x0106` |
 | 0x0420 | 4 | 0x00000000 | RFC return code (0 = success) |
 | 0x0514 | 16 | binary | Session token |

@@ -303,7 +303,10 @@ def _flat() -> TypeDesc:
     i8=st.integers(min_value=-(2**63), max_value=2**63 - 1),
     f=st.floats(allow_nan=False, allow_infinity=False),
     x=st.binary(max_size=4),
-    strs=st.lists(st.text(st.characters(exclude_characters="\x00"), max_size=30), max_size=4),
+    strs=st.lists(
+        st.text(st.characters(exclude_characters="\x00", exclude_categories=("Cs",)), max_size=30),
+        max_size=4,
+    ),
 )
 def test_what_is_encoded_decodes_to_the_same_value(
     c: str, i8: int, f: float, x: bytes, strs: list[str]
