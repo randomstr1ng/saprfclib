@@ -144,7 +144,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, so a German logon declared itself as type `D`. It now sends `E`, an external program, as
   the reference client does whatever the language, in the logon, in tRFC/bgRFC call headers and
   in callback answers. The language travels in `0x0115` as before. `TrfcOrigin.language` is
-  renamed `rfc_type`.
+  renamed `rfc_type`. Verified live: a German logon sends the same records as the reference
+  client's and the server logs on in German.
 
 - **Compressed table rows (`0x0304`) are restored to full width.** A sender cuts such a row
   after its last byte and the receiver repeats that byte to the declared width; saprfclib took

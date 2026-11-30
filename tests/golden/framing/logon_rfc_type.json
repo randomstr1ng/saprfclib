@@ -1,0 +1,16 @@
+{
+ "fixture": "logon_rfc_type",
+ "capture_source": "live captures 2026-11-30, ABAP Platform 2025 (kernel 916): a logon with lang='DE' by the reference client (pyrfc 3.3.1, NW RFC SDK 7.50) and by saprfclib, each followed by STFC_CONNECTION, which ran. The values of the logon records 0x0011 and 0x0115 and of the logon reply's 0x0152 (language).",
+ "sanitised": "nothing to sanitise: one-character record values only",
+ "evidence": "tier 1 live capture",
+ "reference": {
+  "logon_0x0011": "E",
+  "logon_0x0115": "D",
+  "reply_0x0152": "D"
+ },
+ "saprfclib": {
+  "logon_0x0011": "E",
+  "logon_0x0115": "D",
+  "reply_0x0152": "D"
+ }
+}
