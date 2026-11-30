@@ -1279,3 +1279,20 @@ def test_credentials_are_checked_before_any_socket_is_opened(
     for user, passwd in (("DEVELOPER", "x€y"), ("M€LLER", "secret")):
         with pytest.raises(ValueError, match="ISO-8859-1"):
             connect(ashost="127.0.0.1", sysnr="00", client="001", user=user, passwd=passwd)
+
+
+def test_a_german_logon_sends_the_rfc_type_as_the_reference_client_does() -> None:
+    """Live: both clients send E in 0x0011 and D in 0x0115, and the server logs on in German."""
+    import json
+
+    fx = json.loads((GOLDEN_ROOT / "framing" / "logon_rfc_type.json").read_text())
+    tlv = Connection._build_logon_request(
+        client="001", user="DEVELOPER", passwd="secret", lang="DE", seed=1
+    )
+    built = {
+        "logon_0x0011": _tlv_ext_value(tlv, 0x0011).decode(),
+        "logon_0x0115": _tlv_ext_value(tlv, 0x0115).decode(),
+    }
+    for client in ("reference", "saprfclib"):
+        assert {k: fx[client][k] for k in built} == built
+        assert fx[client]["reply_0x0152"] == "D"

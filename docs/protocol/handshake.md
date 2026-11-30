@@ -244,7 +244,10 @@ for an ABAP system (ABAP's own calls to a registered server carry `3`), `2` for 
 registered external server. The reference client sent `E` there for every logon language tried
 (`a`, `e`, `AF`, `E`), while `0x0115` carried the requested language. saprfclib sent the logon
 language in both until it was found to be the type; it now sends `E`, as the reference client
-does. The logon in English, which put `E` in both, is why the two looked alike.
+does. The logon in English, which put `E` in both, is why the two looked alike. Live, a logon
+with `lang="DE"` by the reference client and by saprfclib sent `E` in `0x0011` and `D` in
+`0x0115` from both, and the server answered in German (`0x0152` = `D`) to both
+(`tests/golden/framing/logon_rfc_type.json`, ABAP Platform 2025, 2026-11-30).
 
 The SDK behaves the same way. Its `LANG` handling converts any input longer than one character
 through the SAP kernel's language routine before the logon frame is built, and refuses the
