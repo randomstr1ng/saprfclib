@@ -334,7 +334,7 @@ tRFC exchange in `tests/golden/trfc/trfc_reference.json`.
 | 0x0130    | capture     | Program name: in replies UTF-16LE padded to 80 bytes (e.g. "SAPLSTFC"); in the logon frame 7-byte ASCII "python3" (logon_request.bin) |
 | 0x0128    | established | The SAP Passport, as `0x0131`                                         |
 | 0x0131    | capture     | The SAP Passport (extended passport: root context ID, transaction ID, connection ID and counter), 230 bytes starting `*TH*`, in every call ABAP sends to a registered server (trfc_inbound.json, bgrfc_inbound.json). Read only by a receiver that tracks passports; saprfclib skips it |
-| 0x0160    | established | Skipped by receivers; carries nothing a call needs                    |
+| 0x0160    | capture     | Serialization format offered in a logon and echoed by a server that agrees: `21 d1` column-wise, `a3 d1` column-wise with zlib, `61 d1` with LZ4 ([Serialization](serialization.md#column-wise-serialization-0x5000-0x5001)) |
 | 0x0201    | capture     | Parameter name (UTF-16LE, scalar IMPORTING/EXPORTING pair)           |
 | 0x0203    | capture     | Parameter value CHAR (UTF-16LE, fixed-width space-padded)            |
 | 0x0205    | capture     | Output table/param declaration (name UTF-16LE, one per return param) |
@@ -379,7 +379,7 @@ tRFC exchange in `tests/golden/trfc/trfc_reference.json`.
 | 0x4001    | capture     | Binary basXML document, plain, up to 16384 bytes per record          |
 | 0x4002    | capture     | Binary basXML document, raw DEFLATE, up to 16384 bytes per record    |
 | 0x4004    | capture     | Binary basXML: the end (empty)                                       |
-| 0x5000, 0x5001 | established | Parameters in the newer column-wise serialization ([trfc.md](trfc.md#the-0x5001-block-of-2026-07-05)) |
+| 0x5000, 0x5001 | capture | A call's values column-wise: `0x5000` for every record but the last, `0x5001` for the last ([Serialization](serialization.md#column-wise-serialization-0x5000-0x5001)) |
 | 0xFFFF    | capture     | TLV stream terminator (empty record, mandatory last)                 |
 
 #### Tags that carry the partner's attributes
@@ -656,16 +656,10 @@ Trailing bytes after the compressed stream pad the last record to its fixed size
 
 ### Column-wise serialization (`0x5000` / `0x5001`)
 
-Besides the classic records and basXML there is a third way to carry a call's parameters: one
-or more `0x5000`/`0x5001` records, each a container of at most 28000 bytes. A container starts with `^` or `$`, then
-an `H` header: the protocol version, the serializer version the sender understands, and a
-16-bit flag word in the sender's integer format, whose `0x4000` bit selects LZ4 compression and
-`0x8000` zlib. Compressed data is a sequence of LZ4 packages — two 4-byte lengths in the
-sender's integer format, uncompressed then compressed, and one LZ4 block, which may refer back
-into the previous package — decoded by `compress.lz4_packages_decompress`. The values
-themselves are written column by column. saprfclib does not implement this serialization:
-nothing it sends selects it, and only the July capture under Known Gaps in trfc.md showed a
-`0x5001` record arriving.
+A third way to carry a call's values besides the classic records and basXML, agreed per
+connection in the logon (record `0x0160`). The format, how it is agreed and what saprfclib
+does with it are in
+[Serialization](serialization.md#column-wise-serialization-0x5000-0x5001).
 
 ### Exception Response (server → client when ABAP exception raised)
 

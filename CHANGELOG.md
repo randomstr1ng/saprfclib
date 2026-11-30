@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Column-wise serialization** (`connect(..., serialization="columns")` or
+  `"columns-zlib"`). saprfclib offers it in the logon as the NW RFC SDK does with
+  `SERIALIZATION_FORMAT=CB_SERIALIZATION`; a server that agrees answers every call with the
+  values column by column in records `0x5000`/`0x5001`, tables included. With
+  `"columns-zlib"` requests and answers are deflated: 5000 rows of `STFC_STRUCTURE` took 12 KB
+  each way instead of 400 KB, in half the time. Replies are read in every mode ABAP and the
+  reference client write, plain, zlib or LZ4; metadata lookups on such a connection are read
+  through the same decoder. Live on ABAP Platform 2025: every flat type, deep structures and
+  nested tables, string tables and 5000-row tables, sync and async. `RfcServer` reads a
+  column-wise call with the same decoder; its `[ASSUMED]` reader of the 0x5001 block of July
+  2026 is gone (that block was an LZ4 column-wise container).
+
 - **Binary basXML, client and server** (#18). A function module marked for basXML
   (`REMOTE_BASXML_SUPPORTED` in its interface, now on `FunctionDesc.basxml`) is called with all
   its values as one tokenised document in records `0x4000`–`0x4004`, as the reference client

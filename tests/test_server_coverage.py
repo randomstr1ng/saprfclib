@@ -296,66 +296,38 @@ async def test_accept_loop_skips_short_and_unknown_frames() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _build_5001(pairs: list[tuple[str, str]], *, values: bool = True) -> bytes:
-    """A 0x5001 block: 14-byte header, name declarations, then values."""
-    buf = bytearray(b"\x00" * 14)
-    for name, _ in pairs:
-        buf += bytes([0x51, len(name)]) + name.encode()
-    if values:
-        for _, val in pairs:
-            buf += bytes([0x43, len(val), 0x80]) + val.encode() + bytes([0x45])
-    return bytes(buf)
+def test_a_column_wise_call_is_read_against_the_descriptor() -> None:
+    """A call in records 0x5000 / 0x5001: saprfclib's own live request (columns.json)."""
+    import json
+    from pathlib import Path
 
+    from saprfclib.server import RfcServer
+    from saprfclib.types import FieldDesc, FunctionDesc
 
-def test_5001_params_round_trip() -> None:
-    from saprfclib.server import _extract_5001_params
+    fx = json.loads(
+        (Path(__file__).parent / "golden" / "serialization" / "columns.json").read_text()
+    )
+    from saprfclib.connection import _strip_gw_header
+    from saprfclib.invoke import _iter_tlv_records
 
-    block = _build_5001([("ARFCTID", "ABC123"), ("ARFCFNAM", "Z_MY_FUNC")])
-    assert _extract_5001_params(block) == {"ARFCTID": "ABC123", "ARFCFNAM": "Z_MY_FUNC"}
-
-
-@pytest.mark.parametrize(
-    "block",
-    [
-        b"",
-        b"\x00" * 5,  # shorter than the 14-byte header
-        b"\x00" * 14,  # header only, no declarations
-        bytes([0x51, 200]).rjust(16, b"\x00"),  # name length overruns the buffer
-    ],
-)
-def test_5001_extraction_survives_malformed_input(block: bytes) -> None:
-    """Inbound data from the network; a truncated block must yield nothing, not raise."""
-    from saprfclib.server import _extract_5001_params
-
-    assert _extract_5001_params(block) == {}
-
-
-def test_5001_extraction_is_linear_not_quadratic() -> None:
-    """A missing value used to make every later name rescan the whole frame.
-
-    `pos` only advances when a value is found, so a block of declarations with no
-    values had each name scanning to the end: 800 declarations in a 269 KB frame
-    cost six seconds of CPU. This runs on every inbound frame a registered server
-    receives, so one small crafted frame could saturate it.
-
-    Stopping on the first failed search is also the correct answer, not merely
-    the fast one — a search that failed over a region will fail identically for
-    every later name, because it covers exactly the same bytes.
-    """
-    import time
-
-    from saprfclib.server import _extract_5001_params
-
-    pairs = [(f"P{i:06d}", "") for i in range(800)]
-    block = _build_5001(pairs, values=False) + b"\x00" * (256 * 1024)
-
-    started = time.perf_counter()
-    assert _extract_5001_params(block) == {}
-    elapsed = time.perf_counter() - started
-    # The quadratic version took ~6s for this input; linear is milliseconds. The
-    # bound is loose so the test is not flaky on a slow machine, and still fails
-    # by three orders of magnitude if the quadratic behaviour returns.
-    assert elapsed < 1.0, f"extraction took {elapsed:.2f}s — quadratic scan is back"
+    name = (0x0102, "STFC_CONNECTION".encode("utf-16-le"))
+    request = next(
+        frame
+        for frame in (bytes.fromhex(f["hex"]) for f in fx["client"]["frames"] if f["side"] == "C")
+        if name in list(_iter_tlv_records(_strip_gw_header(frame)))
+    )
+    desc = FunctionDesc(
+        "STFC_CONNECTION",
+        [
+            FieldDesc("REQUTEXT", 0, 255, 0, 510, 0, 0, direction=1),
+            FieldDesc("ECHOTEXT", 0, 255, 0, 510, 0, 0, direction=2),
+        ],
+    )
+    seen: list[dict[str, object]] = []
+    server = RfcServer({"program_id": "ZTEST", "gwhost": "gw.example", "gwserv": "sapgw00"})
+    server.function("STFC_CONNECTION", desc)(lambda req: seen.append(req) or {})
+    server.dispatch_inbound(request)
+    assert seen == [{"REQUTEXT": "cb-ours \u00e9"}]
 
 
 # --------------------------------------------------------------------------- #

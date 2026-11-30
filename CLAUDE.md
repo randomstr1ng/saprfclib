@@ -323,6 +323,6 @@ hatch run lint:type                   # mypy strict over src/
 - When a capture contradicts this document, the capture wins — and update this document.
 - Propose changes as PRs; don't push directly to `main`.
 - For known open gaps (DECFLOAT, wRFC E=163, bgRFC live gate, Kerberos suite `0x0008`,
-  SNC protocol 1.0, SAP logon tickets `MYSAPSSO2`, RFC types 33–40 (signedness), the
-  column-wise `0x5000`/`0x5001` serialization),
+  SNC protocol 1.0, SAP logon tickets `MYSAPSSO2`, RFC types 33–40 (signedness),
+  column-wise LZ4 on send and table change records `F`/`A`),
   check the GitHub issues before starting — a capture requirement may be blocking.

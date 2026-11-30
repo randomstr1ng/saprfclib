@@ -52,6 +52,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
+from saprfclib.columns import (
+    FORMAT_PLAIN,
+    FORMAT_ZLIB,
+    TAG_COLUMNS_LAST,
+    TAG_COLUMNS_MORE,
+    as_classic,
+)
 from saprfclib.exceptions import (
     AbapApplicationError,
     AbapSystemFailure,
@@ -350,6 +357,32 @@ def _encode_logon_language(lang: str) -> bytes:
 # reference client sends whatever the logon language; ABAP's own calls carry "3".
 # It is not a language (docs/protocol/handshake.md).
 _RFC_TYPE_EXTERNAL = b"E"
+
+# Record 0x0160: the serialization format a client offers in its logon and the server
+# echoes when it agrees (columns.py; live 2026-11-30: 21 d1 offered and echoed).
+_TAG_SERIALIZATION_FORMAT = 0x0160
+_SERIALIZATIONS = ("classic", "columns", "columns-zlib")
+# What each serialization offers in the logon (0x0160).
+_SERIALIZATION_OFFER = {"columns": FORMAT_PLAIN, "columns-zlib": FORMAT_ZLIB}
+
+
+_Serialization = Literal["classic", "columns", "columns-zlib"]
+
+
+def _agreed_format(session: Session) -> int:
+    """The column-wise format the logon reply echoed, or 0 when it agreed on none."""
+    echo = session.logon_reply_tags.get(_TAG_SERIALIZATION_FORMAT, b"")
+    if len(echo) != 2:
+        return 0
+    fmt = int.from_bytes(echo, "big")
+    return fmt if fmt in (FORMAT_PLAIN, FORMAT_ZLIB) else FORMAT_PLAIN
+
+
+def _check_serialization(value: str) -> _Serialization:
+    if value in _SERIALIZATIONS:
+        return cast(_Serialization, value)
+    raise ValueError(f"serialization must be one of {_SERIALIZATIONS}, not {value!r}")
+
 
 # Logon record 0x0007: the client address the logon reports (golden
 # logon_request.bin). The real address is not sent.
@@ -1227,6 +1260,24 @@ def _filter_call_params(
     return drop_unknown_fields(desc, kept) if unknown_nested else kept
 
 
+def _classic_reply(response: bytes) -> bytes:
+    """A reply with its column-wise values (0x5000 / 0x5001) as classic records.
+
+    Once a connection has agreed on the column-wise serialization the server answers
+    every call that way, metadata lookups included (live 2026-11-30); the readers of
+    those replies take classic records. A reply without a container is returned as
+    it is.
+    """
+    body = _strip_gw_header(response)
+    try:
+        records = list(_iter_tlv_records(body))
+    except ValueError:
+        return response
+    if not any(t in (TAG_COLUMNS_MORE, TAG_COLUMNS_LAST) for t, _ in records):
+        return response
+    return b"".join(tlv_record(t, v) for t, v in as_classic(records)) + tlv_record(0xFFFF)
+
+
 def _table_row_buffers(response: bytes, table: str = "") -> list[bytes]:
     """Split a fixed-width result table out of a response into row buffers.
 
@@ -1254,6 +1305,7 @@ def _table_row_buffers(response: bytes, table: str = "") -> list[bytes]:
     includes most BAPIs. Handling only 0x0303 left all of them with an empty
     descriptor and no diagnostic.
     """
+    response = _classic_reply(response)
     row_size = 0
     row_count = 0
     per_record: list[bytes] = []
@@ -1652,7 +1704,7 @@ def _parse_ddif_dfies_rows(response: bytes) -> list[tuple[Any, ...]]:
     enough -- INT4/RAW share it). _build_type_desc_from_ddif turns these into a
     layout. A row whose DATATYPE is unknown is skipped.
     """
-    body = _strip_gw_header(response)
+    body = _strip_gw_header(_classic_reply(response))
     segment = _slice_named_table(body, "DFIES_TAB")
     rows: list[tuple[Any, ...]] = []
     for data in _table_row_buffers(segment, "DFIES_TAB"):
@@ -1808,7 +1860,7 @@ def _gfi_basxml(response: bytes) -> bool:
     The reply carries REMOTE_BASXML_SUPPORTED as a 0x0201/0x0203 pair, "X" or blank
     (live capture 2026-11-30, tests/golden/serialization/basxml.json).
     """
-    records = list(_iter_tlv_records(_strip_gw_header(response)))
+    records = list(_iter_tlv_records(_strip_gw_header(_classic_reply(response))))
     for (tag, value), (next_tag, next_value) in zip(records, records[1:], strict=False):
         if tag == 0x0201 and next_tag == 0x0203:
             if value.decode("utf-16-le", errors="replace") == "REMOTE_BASXML_SUPPORTED":
@@ -1922,7 +1974,7 @@ def _elementary_line(
 def _iter_records(data: bytes) -> Iterator[tuple[int, bytes]]:
     """TLV records of a reply, stopping quietly at a malformed one."""
     try:
-        yield from _iter_tlv_records(data)
+        yield from _iter_tlv_records(_strip_gw_header(_classic_reply(data)))
     except ValueError:
         return
 
@@ -2572,6 +2624,7 @@ class Connection:
         allow_restricted_logon: bool = False,
         call_limits: CallLimits | None = None,
         basxml: bool = True,
+        serialization: Literal["classic", "columns", "columns-zlib"] = "classic",
         metadata_cache: MetadataCache | None = None,
         metadata_cache_key: str | None = None,
     ) -> None:
@@ -2583,6 +2636,8 @@ class Connection:
         # Call a module marked for basXML in basXML, as the reference client does
         # (basxml.py); False keeps every call on the classic records.
         self._basxml = basxml
+        # "columns": offer the column-wise serialization in the logon (columns.py).
+        self._serialization = _check_serialization(serialization)
         self._allow_restricted_logon = allow_restricted_logon
         # Caller-side bounds on what one call may send (#86); None means unbounded.
         self._call_limits = call_limits
@@ -2641,6 +2696,7 @@ class Connection:
         inst._loop_thread = loop_thread
         inst._strict_params = async_conn._strict_params
         inst._basxml = getattr(async_conn, "_basxml", True)
+        inst._serialization = getattr(async_conn, "_serialization", "classic")
         inst._allow_restricted_logon = async_conn._allow_restricted_logon
         inst._call_limits = getattr(async_conn, "_call_limits", None)
         inst._dropped_params_seen = async_conn._dropped_params_seen
@@ -2884,6 +2940,7 @@ class Connection:
                     lang=lang,
                     snc_password_logon=self._snc_mode and not self._snc_sso,
                     session_token=self._session.logon_token,
+                    serialization_format=(_SERIALIZATION_OFFER.get(self._serialization)),
                 )
                 if self._snc_mode:
                     # SNC: encrypt only the RFC application data (COM_HEAD + TLV).
@@ -3136,8 +3193,12 @@ class Connection:
         lang: str = _DEFAULT_LANG,
         snc_password_logon: bool = False,
         session_token: bytes | None = None,
+        serialization_format: int | None = None,
     ) -> bytes:
         """Build the RFC logon TLV body in extended wire format (tag+len+val+tag).
+
+        ``serialization_format`` offers the column-wise serialization (columns.py) in
+        record 0x0160, after 0x0106, where the reference client puts it.
 
         ``snc_password_logon`` marks an SNC connection that logs on with user and
         password rather than with its SNC identity: the reference client then adds
@@ -3160,6 +3221,11 @@ class Connection:
             _tlv_ext(0x0101, _TLV_CAPS),
             _tlv_ext(0x0103, _TLV_VER),
             _tlv_ext(0x0106, _TLV_CP),
+            *(
+                [_tlv_ext(_TAG_SERIALIZATION_FORMAT, struct.pack(">H", serialization_format))]
+                if serialization_format is not None
+                else []
+            ),
             _tlv_ext(0x0514, session_token),
             _tlv_ext(_TAG_CLIENT, _logon_text(client, "client")),
         ]
@@ -4330,7 +4396,11 @@ class Connection:
                         seen=self._dropped_params_seen,
                     )
                     request_tlv = build_invoke_request(
-                        func_name, desc, call_params, basxml=desc.basxml and self._basxml
+                        func_name,
+                        desc,
+                        call_params,
+                        basxml=desc.basxml and self._basxml,
+                        columns=_agreed_format(self._session),
                     )
                     dm_names = dm_table_ids(desc, call_params)
                     handle = self._session.handle or b"        "
@@ -5180,6 +5250,7 @@ def connect(
     allow_restricted_logon: bool = False,
     call_limits: CallLimits | None = None,
     basxml: bool = True,
+    serialization: Literal["classic", "columns", "columns-zlib"] = "classic",
     timeout: float | None = None,
     connect_timeout: float | None = DEFAULT_CONNECT_TIMEOUT,
     read_timeout: float | None = DEFAULT_READ_TIMEOUT,
@@ -5352,6 +5423,10 @@ def connect(
     # Yes/no parameters: refuse values a truthiness test would misread (issue #64).
     strict_params = _flag("strict_params", strict_params)
     basxml = _flag("basxml", basxml)
+    serialization = _check_serialization(serialization)
+    if serialization != "classic" and wshost:
+        # The WebSocket logon carries no 0x0160 offer; no capture shows one.
+        raise ValueError(f"serialization={serialization!r} is not available over WebSocket RFC")
     allow_restricted_logon = _flag("allow_restricted_logon", allow_restricted_logon)
     ws_tls_verify = _flag("ws_tls_verify", ws_tls_verify)
     if snc_sso is not None:
@@ -5478,6 +5553,7 @@ def connect(
             transport,  # type: ignore[arg-type]
             strict_params=strict_params,
             basxml=basxml,
+            serialization=serialization,
             allow_restricted_logon=allow_restricted_logon,
             call_limits=call_limits,
             metadata_cache=metadata_cache,
@@ -5559,6 +5635,7 @@ def connect(
             transport,  # type: ignore[arg-type]
             strict_params=strict_params,
             basxml=basxml,
+            serialization=serialization,
             allow_restricted_logon=allow_restricted_logon,
             call_limits=call_limits,
             metadata_cache=metadata_cache,
@@ -5632,6 +5709,7 @@ def connect(
                 unit_store=_unit_store,
                 strict_params=_strict,
                 basxml=basxml,
+                serialization=serialization,
                 allow_restricted_logon=_allow_restricted,
                 call_limits=_call_limits,
                 metadata_cache=_metadata_cache,
@@ -5867,6 +5945,7 @@ class AsyncConnection:
         allow_restricted_logon: bool = False,
         call_limits: CallLimits | None = None,
         basxml: bool = True,
+        serialization: Literal["classic", "columns", "columns-zlib"] = "classic",
         metadata_cache: MetadataCache | None = None,
         metadata_cache_key: str | None = None,
     ) -> None:
@@ -5881,6 +5960,8 @@ class AsyncConnection:
         # Call a module marked for basXML in basXML, as the reference client does
         # (basxml.py); False keeps every call on the classic records.
         self._basxml = basxml
+        # "columns": offer the column-wise serialization in the logon (columns.py).
+        self._serialization = _check_serialization(serialization)
         self._allow_restricted_logon = allow_restricted_logon
         # Caller-side bounds on what one call may send (#86); None means unbounded.
         self._call_limits = call_limits
@@ -6032,6 +6113,7 @@ class AsyncConnection:
                             local_ip=local_ip,
                             lang=lang,
                             session_token=self._session.logon_token,
+                            serialization_format=(_SERIALIZATION_OFFER.get(self._serialization)),
                         )
                         await self._transport.send_message(
                             Connection._build_logon_frame(
@@ -6427,7 +6509,11 @@ class AsyncConnection:
                     seen=self._dropped_params_seen,
                 )
                 request_tlv = build_invoke_request(
-                    func_name, desc, call_params, basxml=desc.basxml and self._basxml
+                    func_name,
+                    desc,
+                    call_params,
+                    basxml=desc.basxml and self._basxml,
+                    columns=_agreed_format(self._session),
                 )
                 dm_names = dm_table_ids(desc, call_params)
                 handle = self._session.handle or b"        "
@@ -7371,6 +7457,7 @@ async def connect_async(
     allow_restricted_logon: bool = False,
     call_limits: CallLimits | None = None,
     basxml: bool = True,
+    serialization: Literal["classic", "columns", "columns-zlib"] = "classic",
     timeout: float | None = None,
     connect_timeout: float | None = DEFAULT_CONNECT_TIMEOUT,
     metadata_cache: MetadataCache | None = None,
@@ -7444,6 +7531,10 @@ async def connect_async(
     # Yes/no parameters: refuse values a truthiness test would misread (issue #64).
     strict_params = _flag("strict_params", strict_params)
     basxml = _flag("basxml", basxml)
+    serialization = _check_serialization(serialization)
+    if serialization != "classic" and wshost:
+        # The WebSocket logon carries no 0x0160 offer; no capture shows one.
+        raise ValueError(f"serialization={serialization!r} is not available over WebSocket RFC")
     allow_restricted_logon = _flag("allow_restricted_logon", allow_restricted_logon)
     ws_tls_verify = _flag("ws_tls_verify", ws_tls_verify)
     ms_use_http = _flag("ms_use_http", ms_use_http)
@@ -7468,6 +7559,7 @@ async def connect_async(
             lang=lang,
             strict_params=strict_params,
             basxml=basxml,
+            serialization=serialization,
             allow_restricted_logon=allow_restricted_logon,
             call_limits=call_limits,
             timeout=timeout,
@@ -7593,6 +7685,7 @@ async def connect_async(
         unit_store=unit_store,
         strict_params=strict_params,
         basxml=basxml,
+        serialization=serialization,
         allow_restricted_logon=allow_restricted_logon,
         call_limits=call_limits,
         metadata_cache=metadata_cache,

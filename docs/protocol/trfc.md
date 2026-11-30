@@ -582,15 +582,13 @@ destination (`BGRFC_SET_SUPERVISOR_DEST`). basXML was on.
 ## Known Gaps
 
 ### The `0x5001` block of 2026-07-05
-A capture on 2026-07-05 of a tRFC the SAP system sent to a registered server showed a
-compact block encoding: CHAR values as `0x43 [len] 0x80 [value]`, the TID fields at offsets
-504 / 515 / 522 / 533 as 8 + 4 + 8 + 4 uppercase hex characters, `ARFCFNAM` at 1716, and an
-unexplained 11-byte preamble `34 08 0c 00 00 4c 07 00 00 f1 31` at offset 14. The captures
-of 2026-11-27 (Inbound tRFC, above) show no such block, with basXML on or off. The block is the
-newer column-wise parameter serialization (tags `0x5000`/`0x5001`), not the classic or basXML
-one; which destination setting selects it was not captured. `RfcServer` no longer reads a TID
-from it, and its parser of the block's CHAR values (`server._extract_5001_params`) remains
-**[ASSUMED]**: a capture with that serialization selected would settle the layout.
+A capture on 2026-07-05 of a tRFC sent to a registered server showed a `0x5001` block. It is a
+column-wise container
+([Serialization](serialization.md#column-wise-serialization-0x5000-0x5001)), LZ4-compressed:
+the "preamble" `34 08 0c 00 00 4c 07 00 00` after its header is the LZ4 mark `4` and a
+package of 3080 bytes compressed to 1868. ABAP did not send one to a registered server in any
+destination setting tried on 2026-11-30, so what selected it then is not known; `RfcServer`
+reads such a call with the column-wise decoder.
 
 ### Several calls in one LUW (not in the public API)
 

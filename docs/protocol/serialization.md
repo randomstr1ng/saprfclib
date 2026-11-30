@@ -610,6 +610,105 @@ Floats from `5e-324` to `1.7976931348623157e308` came back exactly; ABAP returne
 Not supported: object references (a `heap` section, `href`/`id` attributes) are refused, and
 so is a name starting with `XML`, which is escaped further. wRFC calls stay classic.
 
+### Column-wise serialization (`0x5000` / `0x5001`)
+
+A client can offer a third serialization in its logon: record `0x0160` after `0x0106`, `21 d1`
+(plain), `a3 d1` (zlib) or `61 d1` (LZ4); the reference client sends it with
+`SERIALIZATION_FORMAT=CB_SERIALIZATION` and `COMPRESSION_TYPE` `OFF`, `WAN` or `LAN`. A server
+that agrees echoes the record in its logon reply, and from then on answers **every** call on the
+connection column-wise, metadata lookups included, whatever form the call came in. It answers in
+the format of the request: a plain request gets a plain answer even when zlib or LZ4 was agreed,
+a deflated one a deflated answer. ABAP never sent this serialization to a registered server, in
+any destination setting tried (serializer version 1, 2 or 3, server registered with or without
+it). Live captures, 2026-11-30, ABAP Platform 2025, kernel 916 (`columns.json`).
+
+**Container.** The values are cut into records of at most 27994 bytes, `0x5000` for each but the
+last and `0x5001` for the last. Each record starts with `^` (more follow) or `$` (last); the
+first also carries a 13-byte header:
+
+| Bytes | Value |
+|---|---|
+| `H` | header mark |
+| 1 | serializer version of this container (`02` from the reference client, `03` from ABAP) |
+| 1 | highest version the sender understands (`03`) |
+| 1 | `00` |
+| 2 | the sender's codepage as BCD (`41 03` for 4103) |
+| 1 | not set by the reference client (any value); saprfclib writes `00` |
+| int2 | substitution character `#` |
+| int2 | format: `21d1` plain, `a3d1` zlib, `61d1` LZ4; ABAP writes `d0` for `d1` |
+| int2 | `1` when the body is plain, `0` when compressed |
+
+Integers are little-endian. A zlib body is `G` and raw DEFLATE, with a `W` after the end mark; an
+LZ4 body is `4` and packages of [int4 uncompressed][int4 compressed][block], each with the last
+64 KiB of the previous one as dictionary. The reference client compresses with LZ4 only a request
+it estimates above 8 KiB, and ABAP answered plain whenever the request was plain.
+
+**Body.** One token byte each:
+
+| Token | Then | Meaning |
+|---|---|---|
+| `T` | name | an exporting, changing or tables parameter the caller wants back |
+| `Q` | name, value | a parameter |
+| `F`, `A` | | a change to a table the caller sent, instead of the table (below) |
+| `E` | | the end; ABAP writes a second `E` |
+
+A name is a length byte and UTF-8. A value is `I` (initial) or a marker (`D`; `K` for a nested
+table) and a description: an int2 word (`0x8000` table, `0x4000` columns named, `0x2000` the
+previous row's column list again, `0x1000` a type name follows, low 12 bits the column count), a
+table id (int2) for a table, the type name, one descriptor per column and, for a table, the row
+count (int2). A descriptor is a type code, an int2 length for character, numeric, packed and raw
+types and a decimals byte for packed:
+
+| Code | Type | Code | Type |
+|---|---|---|---|
+| `01` | INT1 | `13` | FLTP |
+| `02` | INT2 (and TMINUTE, CDAY) | `15` / `16` | DECFLOAT 16 / 34 |
+| `03` | INT4 (and DTDAY … TSECOND) | `17` | RAW |
+| `04` | INT8 (and UTCSECOND, UTCMINUTE) | `18` / `19` | STRING / XSTRING |
+| `06` | CHAR | `1b` | table |
+| `08` | NUMC | `1d` | UTCLONG |
+| `09` | DEC | `0c` / `0e` | DATS / TIMS |
+
+A structure is flattened: a nested component is a column named `OUTER-INNER`, a nested table a
+column of type `1b` whose value is its own description and rows (`I` when empty). A client names
+the columns; ABAP does not. Then the values: for a scalar or a structure one mode byte and the
+value per column, for a table one mode byte per column and that column's value for every row.
+
+| Mode | Value |
+|---|---|
+| `I` | initial (no value; for a table column, every row) |
+| `N` | the field's bytes as in a classic record (integers, FLTP, packed, DECFLOAT, RAW) |
+| `C` | int2 length (`0x8000` = UTF-8) and the text without trailing blanks |
+| `O` | the field's UTF-16 text, full width |
+| `M` / `G` | numeric text, two characters a byte; `G` has a count byte first and drops leading zeros |
+| `S` | a string in blocks: int2 length (`0x8000` UTF-8, `0x4000` last), a character count, the bytes |
+| `X` | int2 length and the bytes (XSTRING) |
+| `L` | RAW without trailing zero bytes, int2 length first |
+| `B` | packed digits without leading zero bytes, the length in the first byte |
+| `H` | TIMS as a 17-bit value `hh<<12 \| mm<<6 \| ss`, in a 64-bit word |
+| `V` | a table column as a list of distinct values and, per row, its index in as few bits as the list needs |
+| `2` | an integer column as the lowest value, a bit width and each row's difference, packed into 64-bit words |
+
+**Tables.** saprfclib, like ABAP, gets whole tables back when it sends a table with id 0. The
+reference client registers its tables with an id, and ABAP then answers with the change it made
+(`F`: an operation, the row, its description and values) instead of the table; saprfclib refuses
+such a change. 400 rows of `STFC_STRUCTURE` came back from ABAP in 3.2 KB plain, using `V`
+and `2` columns.
+
+**saprfclib.** `connect(..., serialization="columns")` offers `21 d1` and sends plain;
+`"columns-zlib"` offers `a3 d1` and deflates every request, so ABAP deflates its answers. 5000
+rows of `STFC_STRUCTURE` took 400 KB each way plain and 12 KB each way deflated (0.72 s against
+0.34 s on a LAN). saprfclib writes `C` for character fields, `M`/`G` for numeric text, `N` for the
+rest and table id 0; it reads every mode above. Metadata replies are rebuilt as classic records
+(fields at their DDIC alignment, no padding after the last) for the readers that take those;
+the rebuilt `RFC_GET_FUNCTION_INTERFACE` rows equal the classic reply's byte for byte, except
+that ABAP reports a deep structure parameter's length differently in the two (192 against 240).
+`RfcServer` reads a column-wise call against the handler's descriptor. Not over WebSocket RFC.
+
+**[ASSUMED]** Read, never seen on the wire: date (`J`) and time (`H`) packing in a table column, a
+string longer than one block, the `0xFFFF` escape for counts above 65534, and the codes for a
+blank, all-zero and all-nine date in a packed date column.
+
 ---
 
 ### RFCTYPE_DECF16 (type=23) / RFCTYPE_DECF34 (type=24)
