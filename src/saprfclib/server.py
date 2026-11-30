@@ -49,6 +49,14 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from saprfclib.basxml import (
+    TAG_BXML_HEADER,
+    bxml_body,
+    bxml_records,
+    decode_bxml,
+    decode_bxml_parameter,
+    encode_bxml,
+)
 from saprfclib.codec import RFCTYPE_TABLE, decode, encode
 from saprfclib.connection import (
     _TAG_PASSWORD,
@@ -567,9 +575,21 @@ def _trfc_ship_ok(request: bytes) -> bytes:
     return b"".join(parts)
 
 
-def _response_tlv(func_desc: FunctionDesc | None, result: dict[str, Any]) -> bytes:
-    """The reply to an inbound call (see RfcServer._build_response); shared with client callbacks."""
+def _carries_bxml(tlv: bytes) -> bool:
+    """Whether an inbound call carries its values as a basXML document (0x4000)."""
+    return any(tag == TAG_BXML_HEADER for tag, _ in _iter_tlv_records(tlv))
+
+
+def _response_tlv(
+    func_desc: FunctionDesc | None, result: dict[str, Any], *, basxml: bool = False
+) -> bytes:
+    """The reply to an inbound call (see RfcServer._build_response); shared with client callbacks.
+
+    ``basxml``: the call came as a basXML document, and is answered with one, as the
+    reference server answers it (live capture 2026-11-30, basxml.json).
+    """
     result_upper = {k.upper(): v for k, v in result.items()}
+    document: list[tuple[FieldDesc, Any]] = []
     dm_ids: list[str] = []  # DM table ids run from 1 in emission order
     parts: list[bytes] = [
         tlv_record(_TAG_RESPONSE_START),
@@ -592,6 +612,9 @@ def _response_tlv(func_desc: FunctionDesc | None, result: dict[str, Any]) -> byt
                 )
                 continue
             value = result_upper[name_upper]
+            if basxml:
+                document.append((field, value))
+                continue
             if travels_as_xml(field):
                 # Answered as the reference SDK's server answers (live capture,
                 # 2026-11-26): one XML bracket per deep parameter.
@@ -604,6 +627,8 @@ def _response_tlv(func_desc: FunctionDesc | None, result: dict[str, Any]) -> byt
             encoded = encode(field.rfctype, value, field)
             parts.append(tlv_record(_TAG_PARAM_NAME, field.name.encode("utf-16-le")))
             parts.append(tlv_record(_TAG_PARAM_VALUE, encoded))
+    if basxml:
+        parts.extend(bxml_records(encode_bxml(document)))
     parts.append(tlv_record(_TAG_TERMINATOR))
     return b"".join(parts)
 
@@ -963,7 +988,7 @@ class RfcServer:
 
         if result is None:
             result = {}
-        return self._build_response(func_desc, result)
+        return self._build_response(func_desc, result, basxml=_carries_bxml(tlv))
 
     def _dispatch_transactional(self, tlv: bytes, fname: str) -> bytes:
         """Transactional (tRFC/qRFC) inbound dispatch — TRFC-03 exactly-once gate.
@@ -1356,6 +1381,16 @@ class RfcServer:
                 continue
             request[field.name] = decode_xml_parameter(field, payload)
 
+        # A basXML call carries every value in one document (basxml.py; live capture
+        # 2026-11-30, ABAP calling a module marked for basXML through a destination
+        # with basXML switched on).
+        document = bxml_body(_iter_tlv_records(tlv))
+        if document is not None:
+            for name, node in decode_bxml(document).items():
+                field = name_to_field.get(name)
+                if field is not None:
+                    request[field.name] = decode_bxml_parameter(field, node)
+
         # Registered-server inbound: 0x5001 compact param block (no 0x0201/0x0203)
         if not request:
             tags = _parse_tlv_stream(tlv)
@@ -1389,7 +1424,9 @@ class RfcServer:
     # --------------------------------------------------------------------- #
     # Response serialize (SERVER-04) — mirror build_invoke_request, flipped
     # --------------------------------------------------------------------- #
-    def _build_response(self, func_desc: FunctionDesc | None, result: dict[str, Any]) -> bytes:
+    def _build_response(
+        self, func_desc: FunctionDesc | None, result: dict[str, Any], *, basxml: bool = False
+    ) -> bytes:
         """Serialize a handler return dict to the response TLV stream (SERVER-04).
 
         Mirror of ``invoke.build_invoke_request`` with directions flipped: emit the
@@ -1413,7 +1450,7 @@ class RfcServer:
         When ``func_desc`` is ``None`` (handler registered without a descriptor),
         only the success header and terminator are emitted — no output params.
         """
-        return _response_tlv(func_desc, result)
+        return _response_tlv(func_desc, result, basxml=basxml)
 
     @staticmethod
     def _build_table_records(field: FieldDesc, rows: Any, dm_id: int) -> list[bytes]:
@@ -1799,7 +1836,7 @@ class AsyncRfcServer(RfcServer):
 
         if result is None:
             result = {}
-        return self._build_response(func_desc, result)
+        return self._build_response(func_desc, result, basxml=_carries_bxml(tlv))
 
     # --------------------------------------------------------------------- #
     # asyncio.start_server serve loop

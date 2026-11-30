@@ -40,6 +40,13 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from saprfclib.basxml import (
+    bxml_body,
+    bxml_records,
+    decode_bxml,
+    decode_bxml_parameter,
+    encode_bxml,
+)
 from saprfclib.codec import _default_field_value, decode, encode
 from saprfclib.compress import DecompressError, sapcompress_compress_lzh, sapcompress_decompress
 from saprfclib.exceptions import (
@@ -176,20 +183,15 @@ _logger = logging.getLogger(__name__)
 # From tests/golden/framing/rfc_read_table_response.bin and
 # basxml_et_data_response.bin (the latter contributed via issue #29).
 #
-# NOT to be confused with SAP's BASXML, which issue #18 tracks and which is NOT
-# implemented. That is a binary tokenised format: BasXmlRenderer emits a header
-# beginning with the literal magic "BXML", then token bytes and a string table (an
-# element open is the byte 0x3c followed by a string-table index, not the text "<"),
-# under the http://www.sap.com/abapxml namespace, and BasXMLParser reads it back with
-# length-prefixed strings. The two share a TLV tag and nothing else. A payload
-# carrying the BXML magic is refused outright rather than fed to the text reader —
-# see _BASXML_BINARY_MAGIC.
+# Not to be confused with binary basXML: a tokenised document beginning with the
+# magic "BXML", which travels in its own records, 0x4000 .. 0x4004 (basxml.py). A
+# 0x3c05 payload carrying that magic has never been seen; it is refused outright
+# rather than fed to the text reader -- see _BASXML_BINARY_MAGIC.
 _TAG_BASXML_MARKER = 0x3C02
 _TAG_BASXML_DATA = 0x3C05
 _BASXML_OPEN = b"<"
-# SAP's binary BASXML document magic. Its presence means the peer negotiated the
-# tokenised format that issue #18 covers; the text reader below would produce
-# nonsense from it, so it is rejected with a clear message instead.
+# The binary basXML magic. It belongs in 0x4000 .. 0x4004, not in 0x3c05; the text
+# reader below would produce nonsense from it, so it is rejected with a clear message.
 _BASXML_BINARY_MAGIC = b"BXML"
 # Sentinel: inside a BASXML block but the table name has not been read yet. A plain
 # string, so `is` comparisons distinguish it from a real table called anything.
@@ -557,8 +559,14 @@ def build_invoke_request(
     *,
     version: bytes = _RFC_VERSION,
     transactional: bool = False,
+    basxml: bool = False,
 ) -> bytes:
     """Build the RFC invoke TLV payload (from offset 80 onward, NOT the GW header).
+
+    ``basxml=True`` sends the values as one basXML document (basxml.py) in place of
+    the 0x0201/0x0203, table and 0x3c05 records; the declarations stay. That is how
+    the reference client calls a module marked for basXML (live capture 2026-11-30,
+    tests/golden/serialization/basxml.json).
 
     ``transactional=True`` builds a call as it travels inside a tRFC submit's DATA
     table: no 0x0512, no 0x0205 declarations (nothing comes back) and no 0x0330 DM
@@ -640,6 +648,9 @@ def build_invoke_request(
     # DM table IDs assigned by the shared helper so the response parser can map
     # tag 0x0335 back to a parameter name (see dm_table_ids).
     _dm_ids = {name: dm for dm, name in dm_table_ids(desc, params).items()}
+    if basxml and transactional:
+        raise NotImplementedError("a basXML call inside a tRFC unit has not been captured")
+    document: list[tuple[FieldDesc, Any]] = []
     for field in desc.parameters:
         if field.direction == RFC_EXPORT:
             continue  # server fills EXPORT params; we only declare, not supply data
@@ -661,7 +672,9 @@ def build_invoke_request(
         else:
             continue  # optional param not supplied by caller — skip
 
-        if travels_as_xml(field):
+        if basxml:
+            document.append((field, value))
+        elif travels_as_xml(field):
             # A deep structure, or a table-typed parameter outside TABLES: one XML
             # element between two empty 0x3c02 records, in 0x3c05 records of at most
             # XML_CHUNK_BYTES. An empty table is still sent, as an empty element.
@@ -714,6 +727,10 @@ def build_invoke_request(
             encoded = encode(field.rfctype, value, field)
             parts.append(tlv_record(_TAG_PARAM_NAME, field.name.encode("utf-16-le")))
             parts.append(tlv_record(_TAG_PARAM_VALUE, encoded))
+
+    if basxml:
+        # Plain, as ABAP sends it; the reference client deflates (basxml.py).
+        parts.extend(bxml_records(encode_bxml(document)))
 
     # Terminator: tag(2) + len(2) + close_tag(2) — golden fixture
     parts.append(tlv_record(_TAG_TERMINATOR))
@@ -1650,6 +1667,14 @@ def parse_invoke_response(
         else:
             result[match_field.name] = decode_basxml_table(payload, match_field.name)
 
+    # A call made in basXML is answered in basXML: every parameter in one document.
+    document = bxml_body(_iter_tlv_records(resp))
+    if document is not None:
+        for name, node in decode_bxml(document).items():
+            bx_field = param_map.get(name)
+            if bx_field is not None:
+                result[bx_field.name] = decode_bxml_parameter(bx_field, node)
+
     return result
 
 
@@ -1932,11 +1957,10 @@ def decode_basxml_table(payload: bytes, table_name: str = "") -> list[dict[str, 
     """
     if payload[:4] == _BASXML_BINARY_MAGIC:
         raise NotImplementedError(
-            f"table {table_name!r} arrived in SAP's binary BASXML encoding (BXML "
-            f"magic), which is not implemented — see "
-            f"https://github.com/randomstr1ng/saprfclib/issues/18. This is a "
-            f"different format from the plain-text XML tables saprfclib does decode; "
-            f"decoding it as text would produce nonsense."
+            f"table {table_name!r} arrived as a binary basXML document (BXML magic) "
+            f"inside a 0x3c05 record, where no capture has shown one; binary basXML "
+            f"is read from records 0x4000 .. 0x4004. Decoding it as text would "
+            f"produce nonsense."
         )
     if len(payload) > _BASXML_MAX_BYTES:
         raise ValueError(
@@ -2191,12 +2215,12 @@ def _extract_name_value_pairs(
             if basxml_current is _BASXML_PENDING:
                 basxml_current = _basxml_open_tag(value) or _BASXML_PENDING
                 if basxml_current is _BASXML_PENDING:
-                    # Not plain-text XML — most likely the binary BASXML of issue #18.
-                    # Say so rather than dropping the parameter without a word.
+                    # Not plain-text XML. Say so rather than dropping the parameter
+                    # without a word.
                     _logger.warning(
                         "an XML-encoded table could not be identified (payload starts "
-                        "%r). If this is SAP's binary BASXML it is not supported yet — "
-                        "see issue #18. The parameter is omitted from the result.",
+                        "%r); binary basXML travels in records 0x4000 .. 0x4004, not "
+                        "here. The parameter is omitted from the result.",
                         bytes(value[:8]),
                     )
                     continue
