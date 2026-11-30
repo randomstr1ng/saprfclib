@@ -284,14 +284,12 @@ class MetadataCache:
 # --------------------------------------------------------------------------- #
 # The metadata of the metadata FM cannot be fetched from the metadata FM, so the
 # signature of the DDIC lookup FM itself is hard-coded. RFC_GET_FUNCTION_INTERFACE
-# is the MVP bootstrap FM (RESEARCH OQ-5): small, stable signature, simpler PARAMS
-# rows than RFC_METADATA_GET.
-#
-# [ASSUMED — parameter/table shapes pending live metadata capture; RESEARCH A3 /
-# META-01.] Only the FUNCNAME import parameter is needed for MVP; the PARAMS
-# result table shape comes from the live capture gated in Task 3. FUNCNAME is
-# a CHAR(30) field: nuc_length 30 bytes / uc_length 60 bytes (UTF-16, 2 bytes per
-# char — RESEARCH Pitfall 2: code-unit lengths, never len(str)).
+# is the bootstrap: a small, stable signature with simpler PARAMS rows than
+# RFC_METADATA_GET. FUNCNAME is CHAR(30): 30 characters, 60 bytes in UTF-16 (code
+# units, not len(str)), as every metadata request the server answered in the live
+# captures sends it; the PARAMS rows it returns are read by
+# connection._parse_gfi_params_rows (golden fixtures gfi_*_response.json). The live
+# path builds its own request from this, adding the exports it wants back.
 BOOTSTRAP_GET_FUNCTION_INTERFACE: FunctionDesc = FunctionDesc(
     name="RFC_GET_FUNCTION_INTERFACE",
     parameters=[
