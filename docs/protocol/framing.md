@@ -375,10 +375,10 @@ tRFC exchange in `tests/golden/trfc/trfc_reference.json`.
 | 0x0670, 0x0671 | established | SAP logon ticket (`MYSAPSSO2`), UTF-16, at most 4096 characters (issue #78) |
 | 0x3c02    | capture     | BASXML section marker (empty; `<` = 0x3C, `,` = 0x02)               |
 | 0x3c05    | capture     | BASXML content — XML text in UTF-8 (NOT UTF-16LE)                    |
-| 0x4000    | established | Binary basXML (`BXML`, issue #18): opens the parameters              |
-| 0x4001    | established | Binary basXML segment                                                 |
-| 0x4002    | established | Binary basXML segment, compressed                                    |
-| 0x4004    | established | Binary basXML: closes the parameters                                 |
+| 0x4000    | capture     | Binary basXML: `01`, then `01` deflated / `00` plain ([Serialization](serialization.md#binary-basxml-every-value-in-one-document-0x40000x4004)) |
+| 0x4001    | capture     | Binary basXML document, plain, up to 16384 bytes per record          |
+| 0x4002    | capture     | Binary basXML document, raw DEFLATE, up to 16384 bytes per record    |
+| 0x4004    | capture     | Binary basXML: the end (empty)                                       |
 | 0x5000, 0x5001 | established | Parameters in the newer column-wise serialization ([trfc.md](trfc.md#the-0x5001-block-of-2026-07-05)) |
 | 0xFFFF    | capture     | TLV stream terminator (empty record, mandatory last)                 |
 
@@ -578,17 +578,12 @@ text.
     and padded values on the other. Verified by running the identical query with and
     without `USE_ET_DATA_4_RETURN`.
 
-!!! danger "This is NOT SAP's BASXML"
-    They share a TLV tag and nothing else. SAP's BASXML is a **binary tokenised**
-    format: `BasXmlRenderer` writes a header beginning with the literal magic
-    `BXML`, then token bytes and a string table, under the
-    `http://www.sap.com/abapxml` namespace — an element open is the byte `0x3c`
-    followed by a string-table index, not the character `<`. `BasXMLParser` reads it
-    back with length-prefixed strings.
-
-    That format is **not implemented**. A payload carrying the `BXML` magic is
-    refused with `NotImplementedError` rather than fed to the text reader, which
-    would silently produce nonsense.
+!!! danger "This is not binary basXML"
+    Binary basXML is a tokenised document beginning with the magic `BXML`, and it travels
+    in its own records, `0x4000`–`0x4004`
+    ([Serialization](serialization.md#binary-basxml-every-value-in-one-document-0x40000x4004)).
+    A `0x3c05` payload carrying the `BXML` magic has never been seen; it is refused with
+    `NotImplementedError` rather than fed to the text reader.
 
 ### Compressed tables
 

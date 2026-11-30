@@ -1199,12 +1199,10 @@ def test_basxml_decoder_ignores_dtd_and_entity_declarations() -> None:
 
 
 def test_binary_basxml_is_refused_not_misparsed() -> None:
-    """SAP's binary BASXML shares a TLV tag with the plain-text form and nothing else.
+    """A binary basXML document has never been seen inside a 0x3c05 record.
 
-    BasXmlRenderer writes a header beginning with the literal magic "BXML", then
-    token bytes and a string table — an element open is the byte 0x3c followed by a
-    string-table index, not the text "<". Feeding that to the text reader would
-    produce nonsense, so it is refused with a pointer to the issue that tracks it.
+    It travels in records 0x4000 .. 0x4004 (test_basxml.py). Feeding one to the text
+    reader would produce nonsense, so a 0x3c05 payload with the BXML magic is refused.
     """
     from saprfclib.invoke import decode_basxml_table
 
@@ -1226,7 +1224,7 @@ def test_unidentifiable_xml_block_is_reported(caplog: pytest.LogCaptureFixture) 
     with caplog.at_level(logging.WARNING, logger="saprfclib.invoke"):
         _extract_name_value_pairs(stream, None, out)
     assert out == {}
-    assert any("issue #18" in r.getMessage() for r in caplog.records)
+    assert any("0x4000" in r.getMessage() for r in caplog.records)
 
 
 # --------------------------------------------------------------------------- #

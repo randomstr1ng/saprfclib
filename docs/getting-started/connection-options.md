@@ -211,7 +211,7 @@ one-character code reaches the server rather than being caught locally.
 
 ## Yes/no parameters
 
-`strict_params`, `allow_restricted_logon`, `ws_tls_verify`, `snc_sso`, `snc_kerberos` (as a
+`strict_params`, `basxml`, `allow_restricted_logon`, `ws_tls_verify`, `snc_sso`, `snc_kerberos` (as a
 switch) and `ms_use_http` accept `True`/`False`, `1`/`0`, or the NW RFC SDK strings
 `"1"`/`"0"`. Anything else — `"false"`, `"yes"`, `2` — raises `TypeError` before a
 connection is opened, because reading such a value by truthiness would turn `"0"` into *on*.
@@ -225,6 +225,9 @@ connection is opened, because reading such a value by truthiness would turn `"0"
   credentials redacted.
 - `metadata_cache=` — share function descriptions between connections.
 - `call_limits=` — bound what one call may send; see [Limiting call arguments](#limiting-call-arguments).
+- `basxml=False` — call every function module with the classic records. By default a module
+  whose interface is marked for basXML is called with its values as one binary basXML
+  document, as the reference client calls it (the SDK's `NO_BASXML` switches that off).
 
 ## Limiting call arguments
 

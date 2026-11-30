@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Binary basXML, client and server** (#18). A function module marked for basXML
+  (`REMOTE_BASXML_SUPPORTED` in its interface, now on `FunctionDesc.basxml`) is called with all
+  its values as one tokenised document in records `0x4000`–`0x4004`, as the reference client
+  calls it; `connect(..., basxml=False)` keeps the classic records. The answer is read the same
+  way, plain or deflated. `RfcServer` reads a basXML call from ABAP (a destination with basXML
+  switched on, calling a marked module) and answers in basXML. Live on ABAP Platform 2025: every
+  flat type, strings, string tables and TABLES rows went both ways as client and as server, and
+  saprfclib's server answered with the reference server's document except for the float form.
+  The reference client writes an initial UTCLONG in a form ABAP refuses; saprfclib writes the
+  form ABAP itself writes. Object references in basXML are refused.
+
 - **RFC types 33–40 are read and written.** Their metadata type codes (`n w d 7 x t i c`) are
   mapped, and their values travel as integers of 8, 4 or 2 bytes in the sender's integer
   format, like INT8. No release saprfclib has been run against has such a type.

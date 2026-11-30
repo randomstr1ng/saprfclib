@@ -150,7 +150,6 @@ carries the same labels (`tests/api/public_api.json`).
 | Capability | Why |
 |---|---|
 | Non-Unicode and big-endian systems | Refused at logon: the character handling has never been validated against one (#48) |
-| SAP's binary BASXML (`BXML`) | Refused with `NotImplementedError` (#18) |
 | RFC types NULL, ABAPOBJECT, XMLDATA | Not serialised |
 | Kerberos RC4/DES enctypes, cross-realm tickets; SNC with DSA or EdDSA keys | Refused with a clear error (`docs/protocol/kerberos.md`, `docs/protocol/snc-mechanism.md`) |
 

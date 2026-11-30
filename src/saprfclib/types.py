@@ -95,3 +95,7 @@ class FunctionDesc:
 
     name: str
     parameters: list[FieldDesc] = field(default_factory=list)
+    # The module's interface is marked for basXML (REMOTE_BASXML_SUPPORTED = "X" in
+    # the RFC_GET_FUNCTION_INTERFACE reply): it can be called with its parameters as
+    # one basXML document (basxml.py).
+    basxml: bool = False

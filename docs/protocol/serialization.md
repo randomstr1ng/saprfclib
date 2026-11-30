@@ -513,6 +513,103 @@ flat one with `u` and a table-typed one with `h` (`gfi_response.bin`). The compo
 comes from `DDIF_FIELDINFO_GET`; how named components and table types appear there is in
 [Framing](framing.md#ddif_fieldinfo_get).
 
+### Binary basXML — every value in one document (`0x4000`–`0x4004`)
+
+A function module can be marked for basXML. `RFC_GET_FUNCTION_INTERFACE` then answers
+`REMOTE_BASXML_SUPPORTED` = `X`; the reference client declares that export first in its
+metadata request, and saprfclib does the same. A call to such a module can carry **all** its
+values (scalars, structures, tables and TABLES parameters alike) as one document. The
+`0x0205` declarations stay as they are; the `0x0201`/`0x0203`, table and `0x3c05` records are
+left out.
+
+Who sends it (live, 2026-11-30, ABAP Platform 2025, kernel 916, `basxml.json`):
+
+- **The reference client**, on its own, for a module marked for basXML. ABAP answers in
+  basXML.
+- **ABAP**, when it calls a module marked for basXML through a TCP/IP destination with basXML
+  switched on. The reference server answers in basXML. The mark matters: the same destination
+  carried `STFC_*` calls as plain records and XML brackets (#18).
+- A module that is not marked travels classically even when the caller would accept basXML.
+  A marked module can still be called classically; ABAP answers classically.
+
+The document follows the call's other records:
+
+| Record | Value |
+|---|---|
+| `0x4000` | 2 bytes: `01`, then `01` if the body is deflated, `00` if not |
+| `0x4001` | the body, plain, in pieces of up to 16384 bytes |
+| `0x4002` | the body, raw DEFLATE (RFC 1951), in pieces of up to 16384 bytes |
+| `0x4004` | empty: the end |
+
+ABAP sends the body plain when it calls out and deflates what it answers a client; the
+reference client and server deflate. Both directions accept either: saprfclib sends plain, and
+ABAP took it as a client's request and as a server's reply.
+
+**The body** is the asXML tree `<asx:abap version="1.0"><asx:values>…</asx:values></asx:abap>`
+written as tokens. Counts and indexes are variable-length integers coded like UTF-8 before RFC
+3629: one byte below `0x80`, then `110xxxxx 10xxxxxx` and so on up to six bytes for 31 bits.
+Names are defined once and referred to by index; the index table starts with two empty
+entries.
+
+| Token | Followed by | Meaning |
+|---|---|---|
+| `BXML` | | magic |
+| `?` | length, key, length, value | a declaration: `VER` = `0.7`, then `ENC` = `utf-8` |
+| `+` | length, UTF-8 text | define the next name |
+| `:` | prefix index, URI index | declare a namespace |
+| `*` | namespace | bring a namespace into scope |
+| `<` | name index, namespace | open an element |
+| `[` | name index | open an element without a namespace |
+| `@` | name index, namespace | an attribute name; `A` follows |
+| `A` | length, text | the attribute's value |
+| `T` | length, UTF-8 text | text, not escaped; a `T` straight after a `T` continues it |
+| `B` | length, bytes | a binary value |
+| `>` | | close the innermost element |
+
+Every document, ABAP's included, starts with the same 144 bytes: the two declarations, the
+`asx` namespace, `<asx:abap version="1.0">`, the hint namespace brought into scope, and
+`<asx:values>`. A parameter element carries namespace 1 (none) and is named as in the
+interface, a namespaced name with each `/` as `_-` as in plain XML. A table carries its row
+count in an attribute `lines` in the hint namespace and one element per row: `item` from the
+reference client and server, sometimes the line type's name from ABAP for a TABLES parameter
+(`<BAPIRET2>`). A row of a table whose line is not a structure is the row element's value.
+
+Value forms, from the documents above and ABAP's echo of every flat type:
+
+| Type | Token and form |
+|---|---|
+| CHAR | `T`, without trailing blanks |
+| STRING | `T` |
+| NUMC | `T`, all digits (`000042`) |
+| DATS / TIMS | `T`, `YYYY-MM-DD` / `HH:MM:SS` |
+| DEC | `T`; ABAP writes `-12.5` for a DEC 15.2, the reference `-12.50` |
+| DECFLOAT | `T`, plain decimal (`12.50`, `-0.001`) |
+| FLTP | `T`: ABAP `1.5E0` and `0`, the reference `1.5`, saprfclib `1.5000000000000000E+00`; ABAP reads all three |
+| INT1–INT8 | `T`, decimal |
+| RAW | `B`; the reference sends the full width, ABAP drops trailing zero bytes |
+| XSTRING | `B` |
+| UTCLONG | `T`, `YYYY-MM-DDTHH:MM:SS.fffffffZ` |
+
+An element without a value token is the initial value; ABAP writes an initial CHAR, RAW and
+UTCLONG that way. An untouched structure goes from the reference client as an empty element.
+The reference client writes an initial UTCLONG as `0000-00-00T00:00:00.0000000Z`, and ABAP
+refuses that call with `RUNT_INTERNAL_ERROR`. So the reference client cannot pass any structure
+with a UTCLONG component this way unless that component is set. saprfclib writes ABAP's form,
+and DEC values are read back at the field's scale.
+
+saprfclib calls a marked module in basXML unless `connect(..., basxml=False)`, and its
+`RfcServer` answers a basXML call in basXML. The live check of both is in `basxml.json`:
+
+- saprfclib's request for every flat type, a string table and a TABLES row, with ABAP's reply;
+- ABAP's call to saprfclib's server and to the reference server.
+
+saprfclib's server reply matches the reference server's document except for the FLTP form.
+Floats from `5e-324` to `1.7976931348623157e308` came back exactly; ABAP returned `-0.0` as
+`0.0`.
+
+Not supported: object references (a `heap` section, `href`/`id` attributes) are refused, and
+so is a name starting with `XML`, which is escaped further. wRFC calls stay classic.
+
 ---
 
 ### RFCTYPE_DECF16 (type=23) / RFCTYPE_DECF34 (type=24)
@@ -840,10 +937,9 @@ probe module would settle it with one more case writing such a byte pattern.
 
 - **bgRFC units.** A bgRFC submit carries no payload yet (#34), so neither flat nor deep
   values go into one.
-- **SAP's binary BASXML** (`BXML` magic), issue #18: a different format, still refused and
-  still never seen. Switching basXML on in the destination (`BASXML_ACTIVE='1'`) did not
-  produce it: the registered server, whether the reference SDK's or saprfclib's, received the
-  same plain XML as above (2026-11-26, kernel 916).
+- **Binary basXML with object references** (a `heap` section, `href` attributes) and over
+  wRFC: not captured. A module with a reference parameter marked for basXML would settle the
+  first.
 
 ### STRUCTURE non-Unicode offsets
 

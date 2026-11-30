@@ -1802,6 +1802,20 @@ def _metadata_stamp(reply: dict[str, Any]) -> tuple[Any, ...] | None:
     return (str(head.get("UDAT", "")), str(head.get("UTIME", "")), tuple(types))
 
 
+def _gfi_basxml(response: bytes) -> bool:
+    """Whether a RFC_GET_FUNCTION_INTERFACE reply marks the module for basXML.
+
+    The reply carries REMOTE_BASXML_SUPPORTED as a 0x0201/0x0203 pair, "X" or blank
+    (live capture 2026-11-30, tests/golden/serialization/basxml.json).
+    """
+    records = list(_iter_tlv_records(_strip_gw_header(response)))
+    for (tag, value), (next_tag, next_value) in zip(records, records[1:], strict=False):
+        if tag == 0x0201 and next_tag == 0x0203:
+            if value.decode("utf-16-le", errors="replace") == "REMOTE_BASXML_SUPPORTED":
+                return next_value.decode("utf-16-le", errors="replace").strip() == "X"
+    return False
+
+
 def _metadata_get_params(name: str, desc: FunctionDesc) -> dict[str, Any]:
     return {
         "FUNCTIONNAMES": [{"FUNCTIONNAME": name}],
@@ -2557,6 +2571,7 @@ class Connection:
         strict_params: bool = False,
         allow_restricted_logon: bool = False,
         call_limits: CallLimits | None = None,
+        basxml: bool = True,
         metadata_cache: MetadataCache | None = None,
         metadata_cache_key: str | None = None,
     ) -> None:
@@ -2565,6 +2580,9 @@ class Connection:
         # porting from pyrfc expect; set True to have call() reject an argument the
         # function interface does not declare.
         self._strict_params = strict_params
+        # Call a module marked for basXML in basXML, as the reference client does
+        # (basxml.py); False keeps every call on the classic records.
+        self._basxml = basxml
         self._allow_restricted_logon = allow_restricted_logon
         # Caller-side bounds on what one call may send (#86); None means unbounded.
         self._call_limits = call_limits
@@ -2622,6 +2640,7 @@ class Connection:
         inst._async_conn = async_conn
         inst._loop_thread = loop_thread
         inst._strict_params = async_conn._strict_params
+        inst._basxml = getattr(async_conn, "_basxml", True)
         inst._allow_restricted_logon = async_conn._allow_restricted_logon
         inst._call_limits = getattr(async_conn, "_call_limits", None)
         inst._dropped_params_seen = async_conn._dropped_params_seen
@@ -3358,6 +3377,20 @@ class Connection:
             # PARAMS is an EXPORTING TABLE param, declared so the server sends it
             # back. Only the declaration goes out -- an EXPORT param carries no
             # value from the client -- and the 12-column reply is parsed above.
+            # Declared, as the reference client declares it first, so the server
+            # says whether the module takes basXML (live capture 2026-11-30,
+            # tests/golden/serialization/basxml.json).
+            FieldDesc(
+                name="REMOTE_BASXML_SUPPORTED",
+                rfctype=0,  # RFCTYPE_CHAR
+                nuc_length=1,
+                nuc_offset=0,
+                uc_length=2,
+                uc_offset=0,
+                decimals=0,
+                unicode_mode=unicode_mode,
+                direction=RFC_EXPORT,
+            ),
             FieldDesc(
                 name="PARAMS",
                 rfctype=5,  # RFCTYPE_TABLE
@@ -3589,7 +3622,9 @@ class Connection:
             if td is not None:
                 fd.type_desc = td
 
-        return FunctionDesc(name=func_name.upper(), parameters=parameters)
+        return FunctionDesc(
+            name=func_name.upper(), parameters=parameters, basxml=_gfi_basxml(response)
+        )
 
     def _struct_via_ddif(self, tabname: str, unicode_mode: bool) -> TypeDesc | None:
         """Resolve a DDIC type's layout via DDIF_FIELDINFO_GET (the reference path).
@@ -4294,7 +4329,9 @@ class Connection:
                         strict=self._strict_params,
                         seen=self._dropped_params_seen,
                     )
-                    request_tlv = build_invoke_request(func_name, desc, call_params)
+                    request_tlv = build_invoke_request(
+                        func_name, desc, call_params, basxml=desc.basxml and self._basxml
+                    )
                     dm_names = dm_table_ids(desc, call_params)
                     handle = self._session.handle or b"        "
                     request = self._build_invoke_frame(
@@ -5142,6 +5179,7 @@ def connect(
     strict_params: bool = False,
     allow_restricted_logon: bool = False,
     call_limits: CallLimits | None = None,
+    basxml: bool = True,
     timeout: float | None = None,
     connect_timeout: float | None = DEFAULT_CONNECT_TIMEOUT,
     read_timeout: float | None = DEFAULT_READ_TIMEOUT,
@@ -5275,6 +5313,11 @@ def connect(
     instead — worth doing when a dropped argument would change the result, since the
     server has no way to tell you an argument never arrived.
 
+    ``basxml`` (default True): a function module whose interface is marked for basXML
+    (``REMOTE_BASXML_SUPPORTED``) is called with its values as one binary basXML
+    document, as the reference client calls it. False sends every call with the classic
+    records, like the NW RFC SDK's ``NO_BASXML``.
+
     ``allow_restricted_logon`` (default False) governs a logon that AUTHENTICATED
     but whose embedded RFCPING the server rejected — typically S_RFC
     (``RFC_NO_AUTHORITY``) for a low-privilege user (e.g. ``TMSADM``). By default
@@ -5308,6 +5351,7 @@ def connect(
     """
     # Yes/no parameters: refuse values a truthiness test would misread (issue #64).
     strict_params = _flag("strict_params", strict_params)
+    basxml = _flag("basxml", basxml)
     allow_restricted_logon = _flag("allow_restricted_logon", allow_restricted_logon)
     ws_tls_verify = _flag("ws_tls_verify", ws_tls_verify)
     if snc_sso is not None:
@@ -5433,6 +5477,7 @@ def connect(
         conn = Connection(
             transport,  # type: ignore[arg-type]
             strict_params=strict_params,
+            basxml=basxml,
             allow_restricted_logon=allow_restricted_logon,
             call_limits=call_limits,
             metadata_cache=metadata_cache,
@@ -5513,6 +5558,7 @@ def connect(
         conn = Connection(
             transport,  # type: ignore[arg-type]
             strict_params=strict_params,
+            basxml=basxml,
             allow_restricted_logon=allow_restricted_logon,
             call_limits=call_limits,
             metadata_cache=metadata_cache,
@@ -5585,6 +5631,7 @@ def connect(
                 tid_store=_tid_store,
                 unit_store=_unit_store,
                 strict_params=_strict,
+                basxml=basxml,
                 allow_restricted_logon=_allow_restricted,
                 call_limits=_call_limits,
                 metadata_cache=_metadata_cache,
@@ -5819,6 +5866,7 @@ class AsyncConnection:
         strict_params: bool = False,
         allow_restricted_logon: bool = False,
         call_limits: CallLimits | None = None,
+        basxml: bool = True,
         metadata_cache: MetadataCache | None = None,
         metadata_cache_key: str | None = None,
     ) -> None:
@@ -5830,6 +5878,9 @@ class AsyncConnection:
         self._last_server_duration_s: float | None = None
         # Unknown-parameter policy (issue #24) - see Connection.__init__.
         self._strict_params = strict_params
+        # Call a module marked for basXML in basXML, as the reference client does
+        # (basxml.py); False keeps every call on the classic records.
+        self._basxml = basxml
         self._allow_restricted_logon = allow_restricted_logon
         # Caller-side bounds on what one call may send (#86); None means unbounded.
         self._call_limits = call_limits
@@ -6014,6 +6065,20 @@ class AsyncConnection:
                 unicode_mode=unicode_mode,
                 direction=RFC_IMPORT,
             ),
+            # Declared, as the reference client declares it first, so the server
+            # says whether the module takes basXML (live capture 2026-11-30,
+            # tests/golden/serialization/basxml.json).
+            FieldDesc(
+                name="REMOTE_BASXML_SUPPORTED",
+                rfctype=0,  # RFCTYPE_CHAR
+                nuc_length=1,
+                nuc_offset=0,
+                uc_length=2,
+                uc_offset=0,
+                decimals=0,
+                unicode_mode=unicode_mode,
+                direction=RFC_EXPORT,
+            ),
             FieldDesc(
                 name="PARAMS",
                 rfctype=5,  # RFCTYPE_TABLE
@@ -6112,7 +6177,9 @@ class AsyncConnection:
             if td is not None:
                 fd.type_desc = td
 
-        return FunctionDesc(name=func_name.upper(), parameters=parameters)
+        return FunctionDesc(
+            name=func_name.upper(), parameters=parameters, basxml=_gfi_basxml(response)
+        )
 
     async def _struct_via_ddif(self, tabname: str, unicode_mode: bool) -> TypeDesc | None:
         """Async DDIF_FIELDINFO_GET resolution; None when the reply had no field rows."""
@@ -6359,7 +6426,9 @@ class AsyncConnection:
                     strict=self._strict_params,
                     seen=self._dropped_params_seen,
                 )
-                request_tlv = build_invoke_request(func_name, desc, call_params)
+                request_tlv = build_invoke_request(
+                    func_name, desc, call_params, basxml=desc.basxml and self._basxml
+                )
                 dm_names = dm_table_ids(desc, call_params)
                 handle = self._session.handle or b"        "
                 request = Connection._build_invoke_frame(
@@ -7301,6 +7370,7 @@ async def connect_async(
     strict_params: bool = False,
     allow_restricted_logon: bool = False,
     call_limits: CallLimits | None = None,
+    basxml: bool = True,
     timeout: float | None = None,
     connect_timeout: float | None = DEFAULT_CONNECT_TIMEOUT,
     metadata_cache: MetadataCache | None = None,
@@ -7373,6 +7443,7 @@ async def connect_async(
     """
     # Yes/no parameters: refuse values a truthiness test would misread (issue #64).
     strict_params = _flag("strict_params", strict_params)
+    basxml = _flag("basxml", basxml)
     allow_restricted_logon = _flag("allow_restricted_logon", allow_restricted_logon)
     ws_tls_verify = _flag("ws_tls_verify", ws_tls_verify)
     ms_use_http = _flag("ms_use_http", ms_use_http)
@@ -7396,6 +7467,7 @@ async def connect_async(
             passwd=passwd,
             lang=lang,
             strict_params=strict_params,
+            basxml=basxml,
             allow_restricted_logon=allow_restricted_logon,
             call_limits=call_limits,
             timeout=timeout,
@@ -7520,6 +7592,7 @@ async def connect_async(
         tid_store=tid_store,
         unit_store=unit_store,
         strict_params=strict_params,
+        basxml=basxml,
         allow_restricted_logon=allow_restricted_logon,
         call_limits=call_limits,
         metadata_cache=metadata_cache,
