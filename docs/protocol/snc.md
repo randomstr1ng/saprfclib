@@ -94,7 +94,7 @@ On the secure gateway port each SNC frame travels inside an 80-byte GW header
 Handshake and data frames differ in two places: byte 10 is `0x28` on handshake frames and
 `0x08` on data frames, and bytes 48:52 are `00 00 85 00` on handshake frames and zero on
 client data frames. Bytes 78:80 carry the connection index the gateway assigned in its CONNECT
-reply, which the client echoes in every later frame. Source: same fixture.
+reply, which the client echoes in every later frame (same fixture).
 
 ### DoS Guard
 
@@ -137,8 +137,8 @@ Client                                Server
    together with an output token, that token is sent as one more FR_INIT, and the server
    answers with an **ACCEPT_ACK** (type 5) frame: no token, no data, QOP field 0. The
    client must read it before sending data. A data frame sent before it was rejected by
-   the gateway with "called function SEND_DATA in state RECEIVE_WAIT_FOR_DATA". Source:
-   live capture 2026-11-10, Kerberos key exchange
+   the gateway with "called function SEND_DATA in state RECEIVE_WAIT_FOR_DATA" (live
+   capture 2026-11-10, Kerberos key exchange
    ([snc-mechanism.md](snc-mechanism.md#kerberos-key-exchange)); the X.509 exchange ends
    on a server token and has no ACCEPT_ACK.
 
@@ -219,7 +219,7 @@ and carry 0 in `qop_flags`.
 | 2 | `0x5c` (2/3/2) | `0x7c` (2/3/3) | type 9 |
 | 3, 8, 9 | `0x7e` | `0x7e` | type 9 |
 
-Source: golden fixture `tests/golden/snc/snc_frame_headers.json`, a reference client against
+Golden fixture `tests/golden/snc/snc_frame_headers.json`: a reference client against
 a server configured with `snc/data_protection/min = 3`. Types 7 and 8 on the wire need a
 server with a lower minimum and have not been observed live. Their layouts are
 [ASSUMED]: type 7 carries the payload as `app_data` with no token, and type 8 carries the
@@ -234,9 +234,9 @@ so this is where a downgrade is stopped.
 
 **No cleartext password:** at QOP 3 every payload — including the logon
 TLV carrying the scrambled password — passes through `gss_wrap`, so the raw payload bytes
-never reach the socket in cleartext. No plain (type 7) frame is emitted at QOP ≥ 3. This is
-confirmed offline by an opaque `gss_wrap` mock (the test asserts the plaintext never appears
-in the wrapped output) and is re-verified on the wire at the live checkpoint.
+never reach the socket in cleartext. No plain (type 7) frame is emitted at QOP ≥ 3. An opaque `gss_wrap`
+mock tests this offline (the plaintext never appears in the wrapped output), and the live
+checkpoint checks it again on the wire.
 
 ---
 
@@ -296,8 +296,8 @@ user (SU01 → SNC). It changes **only the logon records**; the SNC frames, incl
 extension header, are identical to a password logon. Compared with a password logon
 inside SNC, the logon omits the scrambled password (0x0117) and an empty 0x0675 record,
 and omits the user (0x0111) when no user is given. A password passed together with
-`snc_sso=True` is not sent, as with the reference client. Source: golden fixture
-`tests/golden/snc/snc_logon_tlvs.json`; confirmed live with both mechanisms (logged on as
+`snc_sso=True` is not sent, as with the reference client (golden fixture
+`tests/golden/snc/snc_logon_tlvs.json`); live with both mechanisms (logged on as
 the mapped user; an unmapped user is refused with "Name or password is incorrect").
 
 This is unrelated to SAP logon tickets (`MYSAPSSO2`), which saprfclib does not support:

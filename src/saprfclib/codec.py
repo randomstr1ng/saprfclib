@@ -84,7 +84,7 @@ RFCTYPE_CDAY = 40
 # struct format chars for the fixed-width integer / float types. All multi-byte
 # scalars are little-endian on the confirmed x86-64 wire (DATE/TIME excepted —
 # those are SAP_UC text, not integers). FLOAT is an IEEE 754 double "<d".
-# INT8 is CONFIRMED: signed 64-bit little-endian. A purpose-built function module
+# INT8 is signed 64-bit little-endian. A purpose-built function module
 # returned 0x0102030405060708 as 08 07 06 05 04 03 02 01 and -81985529216486896 as
 # 10 32 54 76 98 ba dc fe, and the reference client sent -2 as fe ff .. ff
 # (tests/golden/serialization/int8_utclong.json, live 2026-11-12).
@@ -94,13 +94,13 @@ RFCTYPE_CDAY = 40
 # INT, INT2 and INT8 when it differs from the receiver's: little-endian from every
 # little-endian sender (docs/protocol/serialization.md [A1]). Signed is [ASSUMED].
 # No release saprfclib has met has them (kernel 793's and 916's dictionaries do not).
-# INT4 little-endian is CONFIRMED, not inferred: the STFC_CHANGING golden pair
+# INT4 is little-endian, not by inference: the STFC_CHANGING golden pair
 # settles it by arithmetic. The request carries START_VALUE=0a000000 and
 # COUNTER=01000000; the response carries RESULT=0b000000 and COUNTER=02000000. The
 # function returns START_VALUE + COUNTER and increments COUNTER, so read
 # little-endian that is 10 + 1 = 11 and 1 -> 2 — exactly right. Big-endian would make
 # the inputs 167772160 and 16777216 and no reading of the response fits.
-# Sources: tests/golden/framing/stfc_changing_request.bin / stfc_changing_response.bin
+# From tests/golden/framing/stfc_changing_request.bin / stfc_changing_response.bin
 # (see tests/test_table_params.py::test_int4_params_are_little_endian_on_the_wire).
 _INT_FORMATS: dict[int, str] = {
     RFCTYPE_INT: "<i",  # signed 32-bit
@@ -116,7 +116,7 @@ _INT_FORMATS: dict[int, str] = {
     RFCTYPE_CDAY: "<h",
 }
 
-# GAP-B-01 (DecFloat16/34) is CLOSED. Source: golden fixture
+# GAP-B-01 (DecFloat16/34): golden fixture
 # tests/golden/serialization/decfloat_response.bin — a live capture from A4H
 # (kernel 793) of a purpose-built remote-enabled function module returning nine
 # known DECFLOAT values at both widths.
@@ -237,7 +237,7 @@ _DPD_ENCODE, _DPD_DECODE = _build_dpd_tables()
 def decode_decfloat(raw: bytes) -> Decimal:
     """Decode a DECFLOAT16 (8B) or DECFLOAT34 (16B) wire value.
 
-    Source: tests/golden/serialization/decfloat_response.bin. Never `float` —
+    From tests/golden/serialization/decfloat_response.bin. Never `float` —
     that cannot hold a base-10 decimal exactly, which is the whole reason this
     type exists.
     """
@@ -343,7 +343,7 @@ _BYTE_LIKE_TYPES = frozenset({RFCTYPE_BYTE, RFCTYPE_XSTRING})
 # UTCLONG travels as an 8-byte little-endian integer: 0 is the initial value, and
 # otherwise it is 1 + the number of 100-nanosecond units since 0001-01-01T00:00:00 on
 # the calendar in force -- Julian before 1582-10-15, Gregorian from then on. The days
-# 1582-10-05 .. 1582-10-14 do not exist. Source: live 2026-11-12, a purpose-built
+# 1582-10-05 .. 1582-10-14 do not exist. Live 2026-11-12, a purpose-built
 # function module echoing UTCLONG values from the reference client, eleven values
 # from 0001-01-01 to 9999-12-31 including 1000-06-15, 1582-10-04, 1582-10-15 and
 # 0004-02-29 (tests/golden/serialization/int8_utclong.json). The reference client
@@ -540,7 +540,7 @@ def _encode_uc_fixed(value: str, field: FieldDesc, *, pad: str) -> bytes:
 # BCD packed decimals (CODEC-02) — decimal.Decimal value, in-tree nibble codec
 # --------------------------------------------------------------------------- #
 #
-# Wire form (live-confirmed from BAPISFLIGHT.PRICE, P15.2 = 800000.50,
+# Wire form (live, BAPISFLIGHT.PRICE, P15.2 = 800000.50,
 # 00 00 00 08 00 00 05 0C; GAP-B-02 closed): packed BCD, two decimal digits per
 # byte (high nibble then low nibble), big-end first. The LAST byte's low nibble
 # is the sign nibble, NOT a digit. Total wire width = ceil((precision + 1) / 2)
@@ -665,7 +665,7 @@ def _encode_bcd(value: Decimal, field: FieldDesc) -> bytes:
         magnitude = 0
     else:
         # More fraction digits than the field holds: round half away from zero, which
-        # is what the reference client does. Source: behavioural probe — a packed
+        # is what the reference client does. Behavioural probe — a packed
         # P(2 decimals) import echoed back by a test function module: 1.005 -> 1.01,
         # -1.005 -> -1.01, 0.125 -> 0.13, 1.004 -> 1.00.
         divisor = 10**-shift

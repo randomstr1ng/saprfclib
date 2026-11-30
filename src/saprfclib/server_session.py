@@ -344,7 +344,7 @@ class ServerSession:
         # The gateway's own tail value, to be echoed on later frames of this
         # registration. It is the gateway's to choose, not ours: the request goes
         # out with 0xffff at [78:80] and the ACK comes back with 0x0004.
-        # Source: server_registration_request.bin vs server_registration_ack.bin.
+        # From server_registration_request.bin vs server_registration_ack.bin.
         self._ack_tail = bytes(data[78:80])
         self._state = ServerSessionState.REGISTERED
         return b""

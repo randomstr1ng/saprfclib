@@ -64,7 +64,7 @@ class PseError(SncError):
     """A PSE file could not be read: wrong PIN, unsupported variant or corrupt file."""
 
 
-# Object names inside a PSE. Source: golden PSE files (tests/golden/pse/*.json).
+# Object names inside a PSE. Golden PSE files (tests/golden/pse/*.json).
 _OBJ_PRIVATE_KEY = "SKnew"
 _OBJ_CERT = "Cert"
 _OBJ_TRUSTED = "PKList"
@@ -76,7 +76,7 @@ _OID_PBES2 = "1.2.840.113549.1.5.13"
 _OID_PBKDF2 = "1.2.840.113549.1.5.12"
 _OID_AES256_CBC = "2.16.840.1.101.3.4.1.42"
 _OID_RSA = "1.2.840.113549.1.1.1"
-# id-ecPublicKey (RFC 5480). Source: golden fixtures pse_ec_*.pse (sapgenpse ECDSA keys).
+# id-ecPublicKey (RFC 5480). Golden fixtures pse_ec_*.pse (sapgenpse ECDSA keys).
 _OID_EC = "1.2.840.10045.2.1"
 # Curves an EC PSE key may use: those sapgenpse creates and the handshake was verified
 # with (P-256, P-384, P-521; golden fixtures pse_ec_*). Brainpool curves were refused
@@ -367,7 +367,7 @@ def load_pse(data: bytes, pin: str | None) -> SncCredential:
     body = kids[1]
     if version == 0x100:
         # LPS wrapper: SEQUENCE { LPS record, AlgId(AES-256-CBC, IV), ciphertext }
-        # around a complete version 2/4 PSE. Source: golden pse/pse_v2_lps.pse.
+        # around a complete version 2/4 PSE. Golden pse/pse_v2_lps.pse.
         lps_rec, algid, lps_ct = body.kids()[:3]
         key = _lps_unprotect(lps_rec.value, "PSEEncryption")
         lps_alg, lps_iv = algid.kids()[:2]
@@ -436,7 +436,7 @@ def load_pse(data: bytes, pin: str | None) -> SncCredential:
 # restriction | u16 key_len | encrypted key | u32 data_len | encrypted data |
 # HMAC-SHA1 (20) | CRC32 (4), integers big-endian. Level 0 is the software
 # protection; its default key is derived from a fixed seed and the context string.
-# Source: golden files pse/pse_v2_lps.pse and pse/cred_lps/cred_v2, which decrypt
+# Golden files pse/pse_v2_lps.pse and pse/cred_lps/cred_v2, which decrypt
 # to the PSE and PIN that sapgenpse was given.
 
 
@@ -500,7 +500,7 @@ def _lps_unprotect(rec: bytes, context: str) -> bytes:
 # ---------------------------------------------------------------------------
 
 # Key template of the seclogin PIN protection; the OS user name is inserted at %s.
-# Source: golden files pse/cred_*/cred_v2 (all decrypt to the PIN given to
+# Golden files pse/cred_*/cred_v2 (all decrypt to the PIN given to
 # sapgenpse for user name "fixtureuser").
 _CRED_TEMPLATE = "240657rsga&/%srwthgrtawe45hhtrtrsr35467b2dx3456j67mv67f89656f75"
 

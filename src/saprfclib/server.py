@@ -153,7 +153,7 @@ _RESPONSE_DIRECTIONS = frozenset({RFC_EXPORT, RFC_CHANGING, RFC_TABLES})
 def _build_ni_init(local_ip: bytes, local_host: str, program_id: str) -> bytes:
     """Build the 64B first frame of the registration socket.
 
-    Source: golden fixture server_ni_init_client_long_progid.bin (13-char
+    Golden fixture server_ni_init_client_long_progid.bin (13-char
     "ZFTNT_SIGTEST", NW RFC SDK). The body layout is shared with the client NI init
     (client_ni_init_request.bin, program "python3"), which differs only in [0:2]=0203.
 
@@ -162,12 +162,12 @@ def _build_ni_init(local_ip: bytes, local_host: str, program_id: str) -> bytes:
     [38:46]=program_id[:8], blank-padded [46:54]=blanks [54:58]=06cbffff [58:64]=zeros
     """
     prog_id_enc = program_id.encode("ascii")
-    # NUL-padded, not blank-padded. Source: client_ni_init_request.bin has
+    # NUL-padded, not blank-padded. From client_ni_init_request.bin has
     # "python3\x00\x00\x00"; up to 0.1.8 this sent "python3\x00  ".
     proc_name_10 = prog_id_enc[:9].ljust(10, b"\x00")
     local_host_8 = local_host[:8].encode("ascii", "replace").ljust(8, b"\x20")
     # Program ID is cut at 8 here; the full ID goes in the 512B TPNAME frame.
-    # Source: long_progid fixture — the SDK sends "ZFTNT_SI" for "ZFTNT_SIGTEST".
+    # From long_progid fixture — the SDK sends "ZFTNT_SI" for "ZFTNT_SIGTEST".
     prog_id_8 = prog_id_enc[:8].ljust(8, b"\x20")
     # [46:54] must stay blank. Behavioural probe 2026-10-27 (A4H gateway): any
     # non-blank value here makes the gateway close the handle without a reply and
@@ -175,7 +175,7 @@ def _build_ni_init(local_ip: bytes, local_host: str, program_id: str) -> bytes:
     # wrote program_id[8:16] here, which broke every program ID over 8 characters.
     # The field is the conversation ID: a program the gateway starts sends the ID it
     # was given here (kind 0203), and the gateway then uses it as the conversation ID
-    # of that connection. Source: golden fixture client_ni_init_started_program.bin.
+    # of that connection. Golden fixture client_ni_init_started_program.bin.
     blank_8 = b"\x20" * 8
     frame = (
         b"\x02\x0b"
@@ -202,7 +202,7 @@ def _build_reg_waiting() -> bytes:
     Signals GW "ready to accept CPI-C calls" → SMGW: "Waiting for CPI-C Call".
     GW responds with 06cf assigning a session handle.
 
-    Source: golden fixture server_reg_waiting.bin (NW RFC SDK, 2026-10-27).
+    Golden fixture server_reg_waiting.bin (NW RFC SDK, 2026-10-27).
     Layout (80B): [0:2]=06d1 [2:4]=0700 [4:6]=ffff [30]=0x01
     [40:48]=local conv ID "H0000001"  [48:52]=0x50 (frame size)  [76:80]=ffffffff
     """
@@ -222,7 +222,7 @@ def _build_reg_waiting() -> bytes:
 def _build_listen_end() -> bytes:
     """Build 06d0 (80B) — sent once when the server stops, right before closing.
 
-    Source: golden fixture server_listen_end.bin (NW RFC SDK, 2026-10-27): the SDK
+    Golden fixture server_listen_end.bin (NW RFC SDK, 2026-10-27): the SDK
     sends it at shutdown, immediately before FIN, and never after a call. Identical
     to 06d1 except for the type.
     """
@@ -250,7 +250,7 @@ def _build_post_call_b(gw_handle: bytes) -> bytes:
 def _build_post_call_d2(gw_handle: bytes) -> bytes:
     """Build 06d2 dispatch-done frame (80B) — sent after 060b (PKT10).
 
-    Source: golden fixture server_dispatch_done.bin (NW RFC SDK, 2026-10-27).
+    Golden fixture server_dispatch_done.bin (NW RFC SDK, 2026-10-27).
     [30]=0x01  [40:48]=GW handle  [48:52]=0x50  [76:80]=ffff0001
     """
     frame = bytearray(80)

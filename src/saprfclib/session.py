@@ -43,7 +43,7 @@ __all__ = ["Session", "SessionState", "ConnectionAttributes"]
 
 
 # --------------------------------------------------------------------------- #
-# Wire constants (handshake.md Phase 1 / Phase 2; confirmed by golden fixtures).
+# Wire constants (handshake.md Phase 1 / Phase 2; golden fixtures).
 # --------------------------------------------------------------------------- #
 _NI_VERSION_LEN = 64  # NI-version body length (handshake.md line 45)
 _NI_MSG_TYPE = 0x0203  # NI version frame (handshake.md line 50)
@@ -283,7 +283,7 @@ class Session:
         self._handle = data[_GW_HANDLE_OFFSET : _GW_HANDLE_OFFSET + _GW_HANDLE_LEN]
         # [76:78] echoes the client's local index; [78:80] is the connection index
         # the gateway assigned, which the client echoes in every later frame.
-        # Source: golden fixture snc/snc_frame_headers.json ("connection_index").
+        # Golden fixture snc/snc_frame_headers.json ("connection_index").
         if len(data) >= _GW_CONN_IDX_OFFSET + 2:
             self._conn_idx = int.from_bytes(
                 data[_GW_CONN_IDX_OFFSET : _GW_CONN_IDX_OFFSET + 2], "big"

@@ -78,12 +78,12 @@ _GSS_S_FAILURE = 0x000D0000
 _GSS_S_DUPLICATE_TOKEN = 0x00000002
 _GSS_S_GAP_TOKEN = 0x00000010
 
-# Mechanism OID 1.3.36.3.1.37.1 as a DER TLV. Source: every handshake and data
+# Mechanism OID 1.3.36.3.1.37.1 as a DER TLV. Every handshake and data
 # token in the 2026-11-08 live captures starts SEQUENCE{this OID, ...}.
 _MECH_OID_TLV = b"\x06\x06\x2b\x24\x03\x01\x25\x01"
 
 # --- negotiated parameter set (all observed on the wire, 2026-11-08) -------
-# ClientHello parameter list ids, ServerHello v1.1 parameters. Source: golden
+# ClientHello parameter list ids, ServerHello v1.1 parameters. Golden
 # fixture secgss_live_handshake (ClientHello params, ServerHello params
 # 01 01 0009 00004000).
 _VERSION_1_1 = (1, 1)
@@ -96,26 +96,26 @@ _KEX_SERVER_ECDHE = 4
 _SUITE_ECDHE_P256_AES256_SHA256 = 0x0009
 # Kerberos key exchange: key-exchange list id 1, suite 0x0007 (AES-256-CBC,
 # HMAC-SHA256, P_SHA256: the suite 9 record layer with a Kerberos key exchange).
-# Source: live handshake against an SAP system, 2026-11-10 — a ClientHello offering
+# Live handshake against an SAP system, 2026-11-10 — a ClientHello offering
 # key exchange 01 / suite 00 07 was answered with ServerHello 01 01 0007 00004000.
 _KEX_KERBEROS = 1
 _SUITE_KERBEROS_AES256_SHA256 = 0x0007
-# Key usage for the encrypted pre-master secret. Source: the same live handshake —
+# Key usage for the encrypted pre-master secret. From the same live handshake —
 # the server accepted a pre-master secret encrypted with usage 2 and answered with
 # a valid Finished.
 _KRB5_USAGE_PMS = 2
 
 # Hello extension ids. 3 = client cipher-suite list (BE u16 ids), 5 = NULL flag
-# sent by the reference client. Source: golden fixture ClientHello extensions.
+# sent by the reference client. Golden fixture ClientHello extensions.
 _EXT_CLIENT_CIPHER_SUITES = 3
 _EXT_CLIENT_IS_NOT_SLC = 5
 
-# Signature algorithm ids carried in AuthRequest (BE u32). Source: golden fixture
+# Signature algorithm ids carried in AuthRequest (BE u32). Golden fixture
 # AuthRequest lists; the server answered with sha512WithRSAEncryption when 0x01000601
 # was listed first.
 _SIGALG_RSA_PKCS1_SHA512 = 0x01000601
 _SIGALG_RSA_PKCS1_SHA256 = 0x01000201
-# ECDSA ids. Source: behavioural probe 2026-11-12 — a CommonCryptoLib acceptor with an
+# ECDSA ids. Behavioural probe 2026-11-12 — a CommonCryptoLib acceptor with an
 # EC key, offered exactly one id, signed with ecdsa-with-SHA512 for 00000606, -SHA384
 # for 00000506 and -SHA256 for 00000206, and aborted for every other id it lists;
 # golden fixture snc/secgss_ec_loopback.json.
@@ -273,8 +273,8 @@ def _expect(t: _Tlv, tag: int, what: str) -> _Tlv:
 def _p_sha256(secret: bytes, seed: bytes, n: int) -> bytes:
     """``P_SHA256(secret, seed)`` truncated to ``n`` bytes (RFC 5246 §5).
 
-    Label and seed parts are concatenated into ``seed`` by the caller. Source:
-    golden fixture secgss_loopback_records — the Finished values and every record
+    Label and seed parts are concatenated into ``seed`` by the caller. Golden
+    fixture secgss_loopback_records — the Finished values and every record
     replay byte for byte only with the keys this function derives from the recorded
     inputs.
     """
@@ -291,8 +291,8 @@ class _Direction:
 
     The MAC is *cumulative*: one HMAC-SHA256 object per direction is fed every MAC
     input since the keys were derived, and each record carries the digest of all
-    of it so far (wrap and MIC records share the state). It is never reset. Source:
-    golden fixture secgss_loopback_records — every record of both directions, server
+    of it so far (wrap and MIC records share the state). It is never reset.
+    Golden fixture secgss_loopback_records — every record of both directions, server
     records included, verifies only under this rule.
     """
 
@@ -314,7 +314,7 @@ class _Direction:
 
 def _record_header(seq: int, length: int, index: int) -> bytes:
     # BE64 seq || BE32 length || BE32 chunk index || version major || version minor.
-    # Source: golden fixture secgss_loopback_records (recomputed MAC inputs).
+    # Golden fixture secgss_loopback_records (recomputed MAC inputs).
     return struct.pack(">QII", seq, length, index) + bytes(_VERSION_1_1)
 
 
@@ -424,7 +424,7 @@ def _cert_subject_rdns(cert: _x509.Certificate) -> tuple[tuple[str, str], ...]:
 def _names_match(expected: Sequence[tuple[str, str]], actual: Sequence[tuple[str, str]]) -> bool:
     """RDN-by-RDN, in order, attribute and value compared case-insensitively.
 
-    Inner whitespace of a value is significant. Source: live behavioural probe
+    Inner whitespace of a value is significant. Live behavioural probe
     2026-11-08 (docs/protocol/snc.md, partner-name table).
     """
     if len(expected) != len(actual):
@@ -779,7 +779,7 @@ class _SecGssContext:
         body = bytearray()
         for i, chunk in enumerate(self._chunks(payload)):
             # Pad value is the pad length itself, 1..16 bytes; padding is inside the
-            # MAC (MAC-then-encrypt). Source: golden fixture secgss_loopback_records.
+            # MAC (MAC-then-encrypt). Golden fixture secgss_loopback_records.
             padlen = _AES_BLOCK - ((len(chunk) + _MAC_LEN) % _AES_BLOCK)
             pad = bytes([padlen]) * padlen
             mac = d.mac(_record_header(d.seq, len(chunk) + padlen, i) + chunk + pad)

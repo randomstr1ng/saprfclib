@@ -160,8 +160,8 @@ SOCKS5 reply code and its meaning only. `fetch_connectivity_token` refuses a non
 ## Known gaps / `[ASSUMED]`
 
 - The no-auth (0x00) path was seen live (see Evidence above). **[ASSUMED]** the 0x80 JWT frame
-  is confirmed against two SAP sources but not yet against a live untrusted-mode capture; a
-  capture of a real 0x80 handshake would promote it to tier-1.
+  agrees with two SAP sources but has no live untrusted-mode capture; a capture of a real 0x80
+  handshake would settle it.
 - The message-server resolve leg (`mshost`) still connects to the message server
   directly rather than through the proxy; only the resolved application-server
   connection is proxied. Message-server logon behind a Connectivity Proxy is untested.

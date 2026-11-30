@@ -157,7 +157,7 @@ _TAG_CLIENT = 0x0114
 _TAG_USER = 0x0111
 _TAG_PASSWORD = 0x0117
 # Empty record the reference client adds to an SNC logon that uses a password
-# (absent when it logs on with the SNC identity). Source: golden fixture
+# (absent when it logs on with the SNC identity). Golden fixture
 # snc/snc_logon_tlvs.json.
 _TAG_SNC_PASSWORD_LOGON = 0x0675
 _RFCPING_NAME = b"RFCPING"
@@ -175,16 +175,16 @@ _RFCPING_NAME = b"RFCPING"
 #   [4:6]   = 0xffff flags high word
 #   [6:8]   = 0x0000 flags low word
 #   [40:48] = GW handle, 8-byte ASCII, assigned by the gateway
-_GW_TYPE_CONNECT = 0x0601  # Source: gw_connect_response.bin, server_registration_request.bin
-_GW_TYPE_DONE = 0x0605  # Source: gw_done_client.bin, gw_done_server.bin
+_GW_TYPE_CONNECT = 0x0601  # From gw_connect_response.bin, server_registration_request.bin
+_GW_TYPE_DONE = 0x0605  # From gw_done_client.bin, gw_done_server.bin
 # No committed capture holds a GW_INFO frame, so this value rests on behaviour
 # rather than bytes: the handshake this library drives completes against a live
 # gateway with 0x060F here.
 _GW_TYPE_INFO = 0x060F
-_GW_TYPE_RFC = 0x06CB  # RFC data frame (logon + calls). Source: framing/logon_request.bin
+_GW_TYPE_RFC = 0x06CB  # RFC data frame (logon + calls). From framing/logon_request.bin
 # Continuation frames of a chunked reply carry 0x0609 — see _join_response_frames,
 # which drives reassembly off the TLV terminator rather than the frame type.
-# Source: framing/multiframe_middle_frame.bin, framing/multiframe_final_frame.bin
+# From framing/multiframe_middle_frame.bin, framing/multiframe_final_frame.bin
 # Version field [2:4]: byte [2] = 0x02, byte [3] = 0x00. Written as one BE uint16.
 _GW_VERSION = 0x0200
 # Flags [4:8]: [4:6] = 0xffff, [6:8] = 0x0000. Combined = 0xFFFF0000.
@@ -195,7 +195,7 @@ _GW_FLAGS = 0xFFFF0000
 # [24:28] = 0x00000008: APPC header version, and the server checks it. Sending
 #   zeros instead draws an immediate 80-byte 0x06CE rejection, whose text is
 #   "client with wrong appc header version rejected" — so the field is required
-#   and 8 is what NW 7.x wants. Source: behavioural probe against a live gateway.
+#   and 8 is what NW 7.x wants. Behavioural probe against a live gateway.
 # [28:32] = 0x0000050c (=1292): max-message/buffer-size negotiated at CPIC allocate phase.
 #   Same value in client requests AND server responses; constant for NW 7.x.
 _GW_HDR_APPC_VER = 0x00000008  # GW[24:28]: APPC header version (must be 8 for NW 7.x)
@@ -227,7 +227,7 @@ _INVOKE_FOOTER_SIZE = 8
 _GW_CLIENT_TAIL = 0xFFFF0004
 _GW_CLIENT_TAIL_SNC = 0xFFFF0009
 
-# RFC logon frame tail and header. Source: framing/logon_request.bin.
+# RFC logon frame tail and header. From framing/logon_request.bin.
 # _RFC_MARKER sits at frame[76:80]; see the note on _GW_CLIENT_TAIL for why its
 # low half is not a value to check incoming frames against.
 # _COM_HEAD: EBCDIC "RFC000000000" = 0xD9 0xC6 0xC3 = EBCDIC R/F/C, 0xF0*9 = EBCDIC '0'*9.
@@ -238,7 +238,7 @@ def _client_tail(conn_idx: int | None, *, snc: bool = False) -> int:
     """Value of GW header bytes [76:80] on client frames after GW_CONNECT.
 
     ``FF FF`` followed by the connection index the gateway assigned in its CONNECT
-    reply. Source: golden fixture snc/snc_frame_headers.json ("connection_index"):
+    reply. Golden fixture snc/snc_frame_headers.json ("connection_index"):
     three parallel connections, plain and SNC, each echo their own assigned index
     (3/0/1 and 1/0/3). When the index is not known — frames built outside a live
     session — the values earlier releases sent are kept; gateways accept them.
@@ -250,7 +250,7 @@ def _client_tail(conn_idx: int | None, *, snc: bool = False) -> int:
 
 _COM_HEAD = b"\xd9\xc6\xc3\xf0\xf0\xf0\xf0\xf0\xf0\xf0\xf0\xf0"  # EBCDIC "RFC000000000"
 
-# Fixed logon TLV values, taken from the PKT 14 wire capture and confirmed by live
+# Fixed logon TLV values, taken from the PKT 14 wire capture and checked by live
 # logon success against a real system. That is evidence they are accepted, not an
 # account of what each byte means -- the internal structure of these descriptors is
 # not established. Settling it means substituting one field at a time against a live
@@ -260,7 +260,7 @@ _TLV_CAPS = b"\x03\x01\x01\x01\x01\x01\x00\x00"  # tag 0x0101: RFC capability fl
 _TLV_VER = b"\x00\x00\x0e\x0b"  # tag 0x0103: RFC protocol version (14.11)
 _TLV_CP = b"\x04\x01\x00\x03\x00\x0a\x02\x00\x00\x00\x23"  # tag 0x0106: codepage descriptor
 _TLV_PROG = b"<unknown>"  # tag 0x0006: caller program name
-_DEFAULT_LANG = "E"  # tags 0x0115/0x0011: logon language when the caller gives none
+_DEFAULT_LANG = "E"  # tag 0x0115: logon language when the caller gives none
 # The function a server context reset calls (reference client capture; framing.md).
 _RESET_SERVER_CONTEXT = "SYSTEM_RESET_RFC_SERVER"
 _TLV_REL = b"754"  # tags 0x0012/0x0013/0x000B: SAP release
@@ -299,7 +299,7 @@ _AB_SCRAMBLE_KT = bytes.fromhex(
 # frame of type 0x0609. In the 0x0608 headers [24:32] are zero and [48:52] is the
 # payload length; the 0x0609 header carries 0x00000100 at [28:32] and 28000 at
 # [48:52] (whether that is the chunk size or a leftover is not established; it is
-# what the reference sends). Source: golden fixtures framing/multiframe_request_*.
+# what the reference sends). Golden fixtures framing/multiframe_request_*.
 _GW_TYPE_REQUEST_CHUNK = 0x0608
 _GW_TYPE_REQUEST_END = 0x0609
 _GW_REQUEST_CHUNK = 28000
@@ -333,23 +333,23 @@ def _tlv(tag: int, value: bytes) -> bytes:
 
 
 def _encode_logon_language(lang: str) -> bytes:
-    """Return the wire bytes for logon TLV tags 0x0011 / 0x0115.
+    """Return the wire bytes for logon TLV tag 0x0115, the logon language.
 
-    The wire carries the one-character SAP language code as a single ASCII byte on
-    both tags. Source: golden fixture tests/golden/framing/logon_request.bin —
-    0x0115 and 0x0011 each hold b"E" for a logon in English.
+    The wire carries the one-character SAP language code as a single ASCII byte
+    (golden fixture tests/golden/framing/logon_request.bin: b"E" for English).
 
     A two-character ISO code is converted to that one character first, matching
     what the SAP RFC SDK does with its LANG connection option (see
     saprfclib.language). A one-character code keeps its case: SAP codes are
     case-sensitive, and the reference client sends ``"a"`` as ``a`` (#66).
-
-    The reference client puts ``E`` in 0x0011 whatever the logon language, where
-    this sends the logon language in both tags; what 0x0011 controls is an open
-    question (docs/protocol/handshake.md, OQ-C07).
     """
     return normalize_logon_language(lang).encode("ascii")
 
+
+# Record 0x0011: the sender's RFC type, "E" for an external program -- what the
+# reference client sends whatever the logon language; ABAP's own calls carry "3".
+# It is not a language (docs/protocol/handshake.md).
+_RFC_TYPE_EXTERNAL = b"E"
 
 # Logon record 0x0007: the client address the logon reports (golden
 # logon_request.bin). The real address is not sent.
@@ -380,7 +380,7 @@ def _trfc_origin(session: Session) -> TrfcOrigin:
     return TrfcOrigin(
         session_token=session.logon_token,
         client_ip=_LOGON_CLIENT_IP.decode("ascii"),
-        language=_encode_logon_language(session.logon_language or _DEFAULT_LANG).decode(),
+        rfc_type=_RFC_TYPE_EXTERNAL.decode("ascii"),
         client_release=_TLV_REL.decode("ascii"),
         client_host=_logon_hostname().decode("ascii"),
         program=_LOGON_PROGRAM.decode("ascii"),
@@ -489,7 +489,7 @@ def _callback_failure_tlv(session: Session, message: str, key: str | None = None
         tlv_record(0x0103, _CALLBACK_HDR_VERSION),
         tlv_record(0x0106, _TRFC_HDR_CODEPAGE),
         tlv_record(0x0007, u(origin.client_ip)),
-        tlv_record(0x0011, u(origin.language)),
+        tlv_record(0x0011, u(origin.rfc_type)),
         tlv_record(0x0012, u(origin.client_release)),
         tlv_record(0x0013, u(origin.partner_kernel + origin.partner_ip)),
         tlv_record(0x0130, u(origin.program)),
@@ -755,7 +755,7 @@ def _build_ws_logon_message(
         _tlv_ext(0x0115, _encode_logon_language(lang)),
         _tlv_ext(0x0501, b"\x01"),
         _tlv_ext(0x0007, _b(local_ip)),
-        _tlv_ext(0x0011, _encode_logon_language(lang)),
+        _tlv_ext(0x0011, _RFC_TYPE_EXTERNAL),
         _tlv_ext(0x0012, _b(_WS_OWN_RELEASE)),
         _tlv_ext(0x0013, _b(_WS_OWN_RELEASE)),
         _tlv_ext(0x0008, _b(socket.gethostname()[:32])),
@@ -878,7 +878,7 @@ def _ws_parse_logon_response(data: bytes) -> ConnectionAttributes:
 # dict, the LOGON frame embeds the actual function (not GFI). This matches the pcap pattern
 # (frame 108: BAPI_USER_GET_DETAIL directly in LOGON, never GFI) and avoids the GFI path
 # which requires an ABAP work-process dispatch that may time out on busy/test systems.
-# All field sizes confirmed from ABAP system (CHAR255 = SY-MSEG type, standard since NW 7.x).
+# All field sizes from the ABAP system (CHAR255 = SY-MSEG type, standard since NW 7.x).
 def _make_wrfc_builtin_descs() -> dict[str, FunctionDesc]:
     """Build hardcoded FunctionDesc map for standard wRFC functions (direct-LOGON path).
 
@@ -928,7 +928,7 @@ def _metadata_reply_succeeded(response: bytes) -> bool:
     This mirrors _parse_gfi_params_rows, which already strips before parsing;
     this path was the one that forgot, so a parameterless function (RFC_PING)
     crashed here rather than returning an empty descriptor.
-    Source: pyrfc/saprfclib RFC_PING captures, server GFI reply frame begins
+    From pyrfc/saprfclib RFC_PING captures, server GFI reply frame begins
     00000203 06cb 0200 ... (NI len prefix removed by transport, GW header next).
     """
     tags = Session._parse_tlv(_strip_gw_header(response))
@@ -971,7 +971,7 @@ def _build_ws_invoke_frame(
     its reply reports in 0x0016, and the session moves to 4103 once it is
     established.
 
-    Source: reference-client capture, A4H kernel 793.
+    From a reference-client capture, A4H kernel 793.
     """
     return build_invoke_request(func_name, desc, params)
 
@@ -1398,7 +1398,7 @@ def _parse_gfi_params_rows(
         # passed through untouched. _parse_params_row expects uc_* values and derives
         # the nuc_* pair by halving char-like types.
         #
-        # Source: golden fixture tests/golden/framing/rfc_read_table_request.bin —
+        # Golden fixture tests/golden/framing/rfc_read_table_request.bin —
         # RFC_READ_TABLE.QUERY_TABLE is DD02L-TABNAME, CHAR(30), and the captured
         # 0x0203 value is 60 bytes (30 chars); DELIMITER is SONV-FLAG, CHAR(1), and
         # its captured value is 2 bytes. A Unicode-connection GFI reports 60 and 2 for
@@ -1582,7 +1582,7 @@ def _build_type_desc_from_dfies(tabname: str, dfies_rows: list[tuple[Any, ...]])
 # packs widths derived from LENG (char -> 2 x LENG, else INTLEN) without alignment
 # -- correct enough for a descriptor that is never used to slice real bytes, while
 # the Unicode branch is exact for every real system.
-# Source: live DDIF_FIELDINFO_GET (SYST, BAPI_USER_GET_DETAIL) + DD03L + the
+# Live DDIF_FIELDINFO_GET (SYST, BAPI_USER_GET_DETAIL) + DD03L + the
 # Z_HONEYSAP_EXPORT dump, 2026-09-30. Golden fixtures ..._rfcsi_response.bin
 # (UC) and ..._bapilogond_response.bin (NUC).
 # --------------------------------------------------------------------------- #
@@ -1999,7 +1999,7 @@ def _build_ddif_fieldinfo_desc(unicode_mode: bool, *, with_wa: bool = False) -> 
     returned tables/structures are declared with 0x0205 (DDOBJTYPE, DFIES_TAB,
     FIXED_VALUES), then the importing scalars carry values -- ALL_TYPES='X' asks
     the server to expand substructures, and TABNAME names the type to resolve.
-    FIELDNAME empty means "the whole structure". Source: live DDIF_FIELDINFO_GET
+    FIELDNAME empty means "the whole structure". Live DDIF_FIELDINFO_GET
     request capture 2026-09-30 (pyrfc reference client).
     """
 
@@ -3019,7 +3019,7 @@ class Connection:
     ) -> bytes:
         """Wrap TLV body in the RFC logon frame: GW header (76B) + RFC marker + COM_HEAD + TLV.
 
-        Byte layout confirmed from stfc_connection.pcapng PKT 14 hex dump:
+        Byte layout from stfc_connection.pcapng PKT 14 hex dump:
           [0:4]   0x06CB 0x0200    type + version (all GW builders set [0]=6, [1]=type_lsb)
           [4:8]   0xFFFF0000       flags ([4:6]=0xffff hardcoded, [6:8]=0 from memset)
           [24:28] 0x00000008       APPC header version (must be 8 for NW 7.x) — _GW_HDR_APPC_VER
@@ -3045,7 +3045,7 @@ class Connection:
     ) -> bytes:
         """Wrap TLV body in an RFC invoke frame: GW header (76B) + RFC marker + TLV.
 
-        Invoke frames omit COM_HEAD (present only in the logon frame). Confirmed by
+        Invoke frames omit COM_HEAD (present only in the logon frame). Shown by
         comparing stfc_connection_request.bin golden (client invoke request) against
         _build_logon_frame: the invoke frame has no EBCDIC COM_HEAD between the RFC
         marker and the TLV body.
@@ -3153,13 +3153,12 @@ class Connection:
         if passwd is not None:
             parts.append(_tlv_ext(_TAG_PASSWORD, _scramble_password(passwd, seed=seed)))
         parts += [
-            # 0x0115 and 0x0011 both carry the logon language in the capture
-            # (golden logon_request.bin: b"E" on each).
+            # 0x0115 carries the logon language (golden logon_request.bin: b"E").
             _tlv_ext(0x0115, _encode_logon_language(lang)),
             *([_tlv_ext(_TAG_SNC_PASSWORD_LOGON, b"")] if snc_password_logon else []),
             _tlv_ext(0x0501, b"\x01"),
             _tlv_ext(0x0007, _LOGON_CLIENT_IP),
-            _tlv_ext(0x0011, _encode_logon_language(lang)),
+            _tlv_ext(0x0011, _RFC_TYPE_EXTERNAL),
             _tlv_ext(0x0012, _TLV_REL),
             _tlv_ext(0x0013, _TLV_REL),
             _tlv_ext(0x0008, hn),
@@ -5381,7 +5380,7 @@ def connect(
             read_timeout=read_timeout,
         )
 
-    # Gateway port. Confirmed by SAP's "TCP/IP Ports of All SAP Products":
+    # Gateway port. Per SAP's "TCP/IP Ports of All SAP Products":
     #   Gateway          sapgw<NN>    3300   range 3300-3399   33<NN>
     #   Gateway secured  sapgw<NN>s   4800   range 4800-4899   48<NN>
     # <NN> is the application server's own instance number here, unlike the
@@ -5396,7 +5395,7 @@ def connect(
 
     # SAProuter: the TCP connection goes to the FIRST router; the NI_ROUTE frame
     # names the remaining routers and, last, the gateway (ashost:port). The route
-    # is opened before anything else is sent on the socket. Source: golden fixtures
+    # is opened before anything else is sent on the socket. Golden fixtures
     # router/ni_route_two_hops*.bin (reference client through two routers).
     route_hops = parse_route_string(saprouter) if saprouter is not None else None
     if route_hops is not None and wshost is not None:
@@ -5623,7 +5622,7 @@ def connect(
     return conn
 
 
-# Message-server ports. Source: SAP's "TCP/IP Ports of All SAP Products"
+# Message-server ports. Per SAP's "TCP/IP Ports of All SAP Products"
 # (help.sap.com, Security guide), cross-checked against a live scan of A4H.
 #
 # There is deliberately NO numeric default, and the documentation is why.

@@ -5,9 +5,9 @@
 # saprfclib — SAP logon language codes
 #
 # SAP identifies a logon language by a single character (the ABAP SPRAS domain),
-# and that single character is what the RFC logon frame carries. Source: golden
-# fixture tests/golden/framing/logon_request.bin — TLV tags 0x0115 and 0x0011 each
-# hold one ASCII byte, b"E", for a logon in English.
+# and that single character is what the RFC logon frame carries in TLV tag 0x0115:
+# one ASCII byte, b"E" for a logon in English (golden fixture
+# tests/golden/framing/logon_request.bin).
 #
 # The one-character code is case-sensitive ("a" Afrikaans, "A" Arabic) and goes on
 # the wire exactly as given: live capture of the reference client, lang="a" arrives
