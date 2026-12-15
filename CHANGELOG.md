@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stayed empty: the WebSocket transport never wrote to it. It now records the RFC payload of
   every message in both directions, with the password zeroed as on classic RFC; the HTTP
   upgrade is not traced.
+- **`connect_async(trace=...)`.** `connect_async` took no trace, so an asyncio application
+  could not trace at all. It now hands the trace to the classic transport, and to the SNC and
+  WebSocket routes it serves through `connect`.
+
+### Removed
+
+- An unused bgRFC reply parser (`Connection._parse_unit_state_response`) that answered
+  `NOT_FOUND` for any reply it could not read. `get_unit_state` has not used it since it moved
+  to the ordinary call path; it stayed behind as a trap for anyone wiring it back in.
 
 ## [0.2.4] - 2026-12-15
 

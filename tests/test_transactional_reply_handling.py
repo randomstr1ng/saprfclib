@@ -123,10 +123,10 @@ async def test_confirm_unit_raises_when_the_backend_refuses() -> None:
 async def test_get_unit_state_raises_rather_than_reporting_not_found() -> None:
     """An error reply must not decode to a plausible-looking UnitState.
 
-    _parse_unit_state_response falls back to NOT_FOUND for anything it cannot
-    read, so without the error check an exception reply became "the unit is not
-    there" -- a legitimate state, and the one the caller is least likely to
-    question.
+    The reply parser this replaced fell back to NOT_FOUND for anything it could
+    not read, so without the error check an exception reply became "the unit is
+    not there" -- a legitimate state, and the one the caller is least likely to
+    question. That parser has since been removed.
     """
     conn, _ = _conn([EXCEPTION_REPLY])
     with pytest.raises(AbapApplicationError):

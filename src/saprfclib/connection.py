@@ -77,7 +77,6 @@ from saprfclib.invoke import (
     CallLimits,
     TrfcOrigin,
     _decode_error_text,
-    _extract_name_value_pairs,
     _iter_tlv_records,
     bgrfc_ship_params,
     bgrfc_unit_id_bytes,
@@ -4964,47 +4963,6 @@ class Connection:
             )
         return UnitState[name]
 
-    @staticmethod
-    def _parse_unit_state_response(response: bytes) -> UnitState:
-        """Parse a BGRFC_CHECK_UNIT_STATE_SERVER response into a UnitState enum.
-
-        The backend returns the state as a CHAR parameter (BGRFC_STATE) in the
-        response TLV.  Map the string value to UnitState.
-        When no recognisable state is found (offline or unknown value), return
-        UnitState.NOT_FOUND (safe default — caller can treat as not yet committed).
-
-        Mapping (RFC_UNIT_STATE → UnitState):
-          0 / 'NOT_FOUND'  → UnitState.NOT_FOUND
-          1 / 'IN_PROCESS' → UnitState.IN_PROCESS
-          2 / 'COMMITTED'  → UnitState.COMMITTED
-          3 / 'ROLLED_BACK'→ UnitState.ROLLED_BACK
-          4 / 'CONFIRMED'  → UnitState.CONFIRMED
-        """
-        if not response:
-            return UnitState.NOT_FOUND
-        from saprfclib.invoke import _decode_utf16le
-
-        try:
-            for name, val in _extract_name_value_pairs(response):
-                if name.upper() in ("BGRFC_STATE", "STATE", "UNIT_STATE"):
-                    state_str = _decode_utf16le(val).strip()
-                    _state_map = {
-                        "0": UnitState.NOT_FOUND,
-                        "NOT_FOUND": UnitState.NOT_FOUND,
-                        "1": UnitState.IN_PROCESS,
-                        "IN_PROCESS": UnitState.IN_PROCESS,
-                        "2": UnitState.COMMITTED,
-                        "COMMITTED": UnitState.COMMITTED,
-                        "3": UnitState.ROLLED_BACK,
-                        "ROLLED_BACK": UnitState.ROLLED_BACK,
-                        "4": UnitState.CONFIRMED,
-                        "CONFIRMED": UnitState.CONFIRMED,
-                    }
-                    return _state_map.get(state_str.upper(), UnitState.NOT_FOUND)
-        except Exception:
-            pass
-        return UnitState.NOT_FOUND
-
     def retry_parked(self, tid: str) -> None:
         """Re-send a parked tRFC call from the durable store (D-03b — sync delegation).
 
@@ -7680,6 +7638,7 @@ async def connect_async(
     proxy_token_url: str | None = None,
     socket_factory: Callable[[str, int], socket.socket] | None = None,
     gwhost: str | None = None,
+    trace: RfcTrace | None = None,
     max_retries: int = 3,
     retry_delay: float = 1.0,
     tid_store: TidStore | None = None,
@@ -7781,6 +7740,7 @@ async def connect_async(
             proxy_token_url=proxy_token_url,
             socket_factory=socket_factory,
             gwhost=gwhost,
+            trace=trace,
             snc_lib=snc_lib,
             snc_partnername=snc_partnername,
             snc_myname=snc_myname,
@@ -7859,6 +7819,7 @@ async def connect_async(
             timeout=timeout,
             connect_timeout=connect_timeout,
             socket_factory=socket_factory,
+            trace=trace,
         )
         if route_hops is not None:
             await open_route_async(opened, route_hops, ashost, str(port))

@@ -264,3 +264,43 @@ def test_close_waits_for_the_server_to_end_the_stream() -> None:
     th.join(2.0)
     # close() returned only once the server had answered and ended the stream.
     assert 0.3 <= waited < 2.0
+
+
+async def test_connect_async_hands_its_trace_to_the_classic_transport(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import saprfclib.connection
+    from saprfclib.connection import connect_async
+
+    seen: dict = {}
+
+    async def fake_connect_tcp_async(*args: object, **kwargs: object) -> None:
+        seen.update(kwargs)
+        raise _Captured
+
+    monkeypatch.setattr(saprfclib.connection, "connect_tcp_async", fake_connect_tcp_async)
+    trace = RfcTrace(str(tmp_path / "a.trc"))
+    with pytest.raises(_Captured):
+        await connect_async("198.51.100.9", "00", "001", user="U", passwd="p", trace=trace)
+    trace.close()
+    assert seen["trace"] is trace
+
+
+async def test_connect_async_hands_its_trace_to_the_websocket_route(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import saprfclib.ws
+    from saprfclib.connection import connect_async
+
+    seen: dict = {}
+
+    def fake_connect_ws(*args: object, **kwargs: object) -> None:
+        seen.update(kwargs)
+        raise _Captured
+
+    monkeypatch.setattr(saprfclib.ws, "connect_ws", fake_connect_ws)
+    trace = RfcTrace(str(tmp_path / "w.trc"))
+    with pytest.raises(_Captured):
+        await connect_async("", "00", "001", user="U", passwd="p", wshost="host1", trace=trace)
+    trace.close()
+    assert seen["trace"] is trace
