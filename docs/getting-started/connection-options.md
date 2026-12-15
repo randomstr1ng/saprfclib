@@ -216,13 +216,33 @@ switch) and `ms_use_http` accept `True`/`False`, `1`/`0`, or the NW RFC SDK stri
 `"1"`/`"0"`. Anything else — `"false"`, `"yes"`, `2` — raises `TypeError` before a
 connection is opened, because reading such a value by truthiness would turn `"0"` into *on*.
 
+## Logon ticket
+
+`mysapsso2=` logs on with an SAP logon ticket instead of a password. Pass the `MYSAPSSO2`
+cookie an SAP system set at an HTTP logon, as received:
+
+```python
+conn = saprfclib.connect(ashost="10.0.1.5", sysnr=0, client="100", mysapsso2=ticket)
+```
+
+- **The ticket names the user.** Passing `user` or `passwd` as well raises `ValueError`:
+  the reference client ignores them and logs on as the ticket's user, which would be someone
+  other than the user you named.
+- **Pass the cookie value unchanged.** The server takes it with its `%xx` escapes, or
+  URL-decoded with `!` kept. A ticket turned into standard base64 (`!` as `/`) is refused.
+- **The system must accept tickets:** profile parameter `login/accept_sso2_ticket`, and the
+  issuing system in its ticket trust list. A refused or expired ticket raises `LogonError`
+  ("Name or password is incorrect").
+- **Classic RFC only.** With `wshost` or SNC, a ticket raises `ValueError`.
+- The ticket is never logged, and `trace=` zeroes it in every dump.
+
 ## Other options
 
 - `port` — gateway port, overriding `3300 + sysnr` (or `4800 + sysnr` with SNC).
 - `allow_restricted_logon=True` — keep a connection whose logon succeeded but whose embedded
   `RFCPING` was refused (typically a user without `S_RFC` for it), instead of raising.
 - `trace=` — an `RfcTrace`, which writes every frame in the NW RFC SDK's trace format with
-  credentials redacted.
+  credentials (password and logon ticket) redacted.
 - `metadata_cache=` — share function descriptions between connections.
 - `call_limits=` — bound what one call may send; see [Limiting call arguments](#limiting-call-arguments).
 - `ws_tls=False` — WebSocket RFC over plain HTTP (`ws://`) to an ICM port that serves HTTP;

@@ -45,16 +45,24 @@ TRACE_BRIEF = 1  # API entry and exit
 TRACE_VERBOSE = 2  # + connection lifecycle
 TRACE_FULL = 3  # + hex dumps of every frame
 
-# Password material. Redacted wherever it appears, in either wire dialect.
+# Credentials, redacted wherever they appear, in either wire dialect: the scrambled
+# password (0x0117) and an SAP logon ticket (0x0670, live reference-client logons,
+# tests/golden/framing/logon_ticket_request.json).
 _TAG_PASSWORD = 0x0117
+_TAG_LOGON_TICKET = 0x0670
+_SECRET_TAGS = frozenset({_TAG_PASSWORD, _TAG_LOGON_TICKET})
+# The logon frame puts EBCDIC "RFC000000000" between the 80-byte header and the
+# records (golden fixture framing/logon_request.bin); an SNC logon starts with it.
+_COM_HEAD = b"\xd9\xc6\xc3" + b"\xf0" * 9
 _TERMINATOR = 0xFFFF
 _GW_HEADER_LEN = 80
 
 
 def redact(payload: bytes) -> bytes:
-    """Return ``payload`` with any password TLV zeroed, same length.
+    """Return ``payload`` with any credential TLV zeroed, same length.
 
-    Walks the record stream and blanks the value of tag 0x0117. Length is
+    Walks the record stream and blanks the values of tags 0x0117 (password) and
+    0x0670 (logon ticket). Length is
     preserved so every offset in the dump still lines up with the real frame --
     a redaction that shifted the bytes would make the trace useless for the
     comparison it exists to support.
@@ -66,6 +74,10 @@ def redact(payload: bytes) -> bytes:
     body_at = _GW_HEADER_LEN if payload[:1] == b"\x06" and len(payload) > _GW_HEADER_LEN else 0
     out = bytearray(payload)
     pos, n = body_at, len(payload)
+    if out[pos : pos + len(_COM_HEAD)] == _COM_HEAD:
+        # Read as a record, it claims a length past the frame, and the walk would
+        # stop with the logon's credentials still in place.
+        pos += len(_COM_HEAD)
     while pos + 4 <= n:
         tag, length = struct.unpack_from(">HH", out, pos)
         pos += 4
@@ -78,7 +90,7 @@ def redact(payload: bytes) -> bytes:
             pos += 4
         if pos + length > n:
             break
-        if tag == _TAG_PASSWORD:
+        if tag in _SECRET_TAGS:
             out[pos : pos + length] = b"\x00" * length
         pos += length
         if pos + 2 <= n and struct.unpack_from(">H", out, pos)[0] == tag:
@@ -157,7 +169,7 @@ class RfcTrace:
             ("Program", os.path.basename(__import__("sys").argv[0]) or "python"),
             ("Process", str(os.getpid())),
             ("Trace level", str(self.level)),
-            ("Credentials", "REDACTED (tag 0x0117 zeroed in every dump)"),
+            ("Credentials", "REDACTED (tags 0x0117 and 0x0670 zeroed in every dump)"),
         ):
             self._emit(f"{key:<26}: {value}")
         self._emit("")

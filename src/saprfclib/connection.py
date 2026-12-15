@@ -163,6 +163,10 @@ _TAG_TERMINATOR = 0xFFFF
 _TAG_CLIENT = 0x0114
 _TAG_USER = 0x0111
 _TAG_PASSWORD = 0x0117
+# SAP logon ticket (MYSAPSSO2): the ticket text, single-byte, as the caller gave it,
+# in place of 0x0111 and 0x0117. Live reference-client logons, kernel 916,
+# 2026-12-15 (tests/golden/framing/logon_ticket_request.json).
+_TAG_LOGON_TICKET = 0x0670
 # Empty record the reference client adds to an SNC logon that uses a password
 # (absent when it logs on with the SNC identity). Golden fixture
 # snc/snc_logon_tlvs.json.
@@ -1082,6 +1086,45 @@ def _strip_gw_header(resp: bytes) -> bytes:
     if resp and resp[0] == 0x06:
         return resp[80:]  # skip GW header (76B) + RFC marker (4B)
     return resp
+
+
+def _check_logon_ticket(
+    mysapsso2: str | None,
+    *,
+    user: str | None,
+    passwd: str | None,
+    wshost: str | None,
+    snc: bool,
+) -> None:
+    """Refuse a logon ticket the logon cannot carry, before any socket is opened.
+
+    The ticket names the user. Given a user or a password as well, the reference
+    client sends neither and logs on as the ticket's user, even when the user
+    given is another one (live, kernel 916, 2026-12-15). Doing the same silently
+    would log on as someone the caller did not name, so both are refused.
+
+    WebSocket RFC and SNC logons with a ticket have not been captured, so they are
+    refused rather than guessed (docs/protocol/handshake.md, Known Gaps).
+
+    The ticket goes out as given: the reference client sends it verbatim, and the
+    server took both the cookie form (with ``%xx`` escapes) and its URL-decoded
+    form. The message never quotes the ticket: it is a credential.
+    """
+    if mysapsso2 is None:
+        return
+    if not isinstance(mysapsso2, str) or not mysapsso2:
+        raise ValueError("mysapsso2 must be the logon ticket as a non-empty string")
+    if not (mysapsso2.isascii() and mysapsso2.isprintable()):
+        raise ValueError(
+            "mysapsso2 holds characters a logon ticket does not: pass the MYSAPSSO2 "
+            "cookie value as received"
+        )
+    if user is not None or passwd is not None:
+        raise ValueError("mysapsso2 names the user: pass no user and no passwd with a logon ticket")
+    if wshost is not None:
+        raise ValueError("a logon ticket is not supported over WebSocket RFC")
+    if snc:
+        raise ValueError("a logon ticket is not supported with SNC")
 
 
 def _resolve_credentials(
@@ -2820,6 +2863,7 @@ class Connection:
         sysnr: int = 0,
         lang: str = _DEFAULT_LANG,
         gwhost: str | None = None,
+        mysapsso2: str | None = None,
     ) -> None:
         """Drive the NI/GW/logon handshake to READY (or raise on failure).
 
@@ -2886,6 +2930,7 @@ class Connection:
                 sysnr=sysnr,
                 local_ip=local_ip,
                 lang=lang,
+                mysapsso2=mysapsso2,
             ):
                 self._transport.send_message(req)
 
@@ -2913,6 +2958,7 @@ class Connection:
                     sysnr=sysnr,
                     local_ip=local_ip,
                     lang=lang,
+                    mysapsso2=mysapsso2,
                 ):
                     self._transport.send_message(req)
 
@@ -2927,6 +2973,7 @@ class Connection:
         sysnr: int,
         local_ip: str,
         lang: str = _DEFAULT_LANG,
+        mysapsso2: str | None = None,
     ) -> list[bytes]:
         """Return the facade-owned frame(s) for the leg just advanced past.
 
@@ -2959,6 +3006,7 @@ class Connection:
                     snc_password_logon=self._snc_mode and not self._snc_sso,
                     session_token=self._session.logon_token,
                     serialization_format=(_SERIALIZATION_OFFER.get(self._serialization)),
+                    mysapsso2=mysapsso2,
                 )
                 if self._snc_mode:
                     # SNC: encrypt only the RFC application data (COM_HEAD + TLV).
@@ -3212,8 +3260,13 @@ class Connection:
         snc_password_logon: bool = False,
         session_token: bytes | None = None,
         serialization_format: int | None = None,
+        mysapsso2: str | None = None,
     ) -> bytes:
         """Build the RFC logon TLV body in extended wire format (tag+len+val+tag).
+
+        ``mysapsso2`` logs on with an SAP logon ticket: record 0x0670 carries it,
+        single-byte and verbatim, where the user and password records would be
+        (connect() refuses a user or password alongside it).
 
         ``serialization_format`` offers the column-wise serialization (columns.py) in
         record 0x0160, after 0x0106, where the reference client puts it.
@@ -3255,6 +3308,10 @@ class Connection:
             parts.append(_tlv_ext(_TAG_USER, _logon_text(user, "user")))
         if passwd is not None:
             parts.append(_tlv_ext(_TAG_PASSWORD, _scramble_password(passwd, seed=seed)))
+        if mysapsso2 is not None:
+            # tlv_record: a ticket of 65535 bytes or more takes the extended length
+            # form (handshake.md, "Extended TLV length in the logon").
+            parts.append(tlv_record(_TAG_LOGON_TICKET, mysapsso2.encode("ascii")))
         parts += [
             # 0x0115 carries the logon language (golden logon_request.bin: b"E").
             _tlv_ext(0x0115, _encode_logon_language(lang)),
@@ -5303,6 +5360,7 @@ def connect(
     passwd: str | None = None,
     *,
     lang: str = _DEFAULT_LANG,
+    mysapsso2: str | None = None,
     strict_params: bool = False,
     allow_restricted_logon: bool = False,
     call_limits: CallLimits | None = None,
@@ -5435,6 +5493,12 @@ def connect(
     setting rather than a request to connect anonymously. SNC connections are
     unaffected: ``snc_lib`` carries its own credentials.
 
+    ``mysapsso2`` logs on with an SAP logon ticket instead of a password: the
+    ``MYSAPSSO2`` cookie value, passed as received. The ticket names the user, so
+    ``user`` and ``passwd`` must be omitted; it is refused over WebSocket RFC and
+    with SNC, neither of which has been captured with a ticket. The ticket is never
+    logged, and an ``RfcTrace`` zeroes it.
+
     ``strict_params`` controls what ``call()`` does with a keyword argument the
     function interface does not declare. The default (False) drops it and logs a
     warning, which is what callers porting from pyrfc expect when they pass a
@@ -5472,7 +5536,7 @@ def connect(
     server-list frames as ``MSG_SERVER``. What remains unconfirmed is narrower and
     sits in ``router.py``: some field boundaries inside a server-list entry, and
     whether the entry count is carried in the header or only implied by the
-    payload length. ``passwd``,
+    payload length. ``passwd``, ``mysapsso2``,
     ``ws_proxy_pass``, ``proxy_jwt``, ``proxy_client_secret``, ``snc_lib``,
     ``snc_pse``, ``snc_pse_pin``, ``snc_credential``, ``snc_kerberos``,
     ``snc_partnername`` and ``snc_myname`` are never logged or echoed into any log
@@ -5521,9 +5585,11 @@ def connect(
         # Same as the reference client: with SNC logon the password is not sent.
         _logger.warning("snc_sso is set: the password is ignored and not sent")
         passwd = None
-    user, passwd = _resolve_credentials(
-        user, passwd, snc_lib=snc_lib, ashost=ashost, snc=snc_enabled
-    )
+    _check_logon_ticket(mysapsso2, user=user, passwd=passwd, wshost=wshost, snc=snc_enabled)
+    if mysapsso2 is None:
+        user, passwd = _resolve_credentials(
+            user, passwd, snc_lib=snc_lib, ashost=ashost, snc=snc_enabled
+        )
 
     # SOCKS5 proxy (issue #51, D-39/40/41). Build a socket_factory once; it reaches
     # the gateway through the proxy and everything above the socket is unchanged.
@@ -5732,6 +5798,7 @@ def connect(
         _client = client
         _user = user
         _passwd = passwd
+        _mysapsso2 = mysapsso2
         _lang = lang
         _strict = strict_params
         _allow_restricted = allow_restricted_logon
@@ -5786,6 +5853,7 @@ def connect(
                 sysnr=_sysnr,
                 lang=_lang,
                 gwhost=_gwhost,
+                mysapsso2=_mysapsso2,
             )
             # A transactional retry reopens the same route (#75).
             ac._reopen = _open_transport
@@ -6106,6 +6174,7 @@ class AsyncConnection:
         sysnr: int = 0,
         lang: str = _DEFAULT_LANG,
         gwhost: str | None = None,
+        mysapsso2: str | None = None,
     ) -> None:
         """Drive the NI/GW/logon handshake to READY (classic TCP path, async).
 
@@ -6128,6 +6197,7 @@ class AsyncConnection:
             "sysnr": sysnr,
             "lang": lang,
             "gwhost": gwhost,
+            "mysapsso2": mysapsso2,
         }
         gwhost = gwhost or ashost
         local_ip = "127.0.0.1"
@@ -6177,6 +6247,7 @@ class AsyncConnection:
                             lang=lang,
                             session_token=self._session.logon_token,
                             serialization_format=(_SERIALIZATION_OFFER.get(self._serialization)),
+                            mysapsso2=mysapsso2,
                         )
                         await self._transport.send_message(
                             Connection._build_logon_frame(
@@ -7516,6 +7587,7 @@ async def connect_async(
     passwd: str | None = None,
     *,
     lang: str = _DEFAULT_LANG,
+    mysapsso2: str | None = None,
     strict_params: bool = False,
     allow_restricted_logon: bool = False,
     call_limits: CallLimits | None = None,
@@ -7617,6 +7689,7 @@ async def connect_async(
         or bool(snc_kerberos)
         or snc_partnername is not None
     )
+    _check_logon_ticket(mysapsso2, user=user, passwd=passwd, wshost=wshost, snc=snc_enabled)
     if snc_enabled or wshost is not None:
         return await _ThreadedAsyncConnection.open(
             ashost=ashost,
@@ -7677,7 +7750,8 @@ async def connect_async(
             unit_store=unit_store,
         )
 
-    user, passwd = _resolve_credentials(user, passwd, snc_lib=snc_lib, ashost=ashost)
+    if mysapsso2 is None:
+        user, passwd = _resolve_credentials(user, passwd, snc_lib=snc_lib, ashost=ashost)
 
     # SOCKS5 proxy (issue #51, D-39/40/41). The handshake and the token fetch are
     # blocking; connect_tcp_async runs the socket_factory in a thread executor, and
@@ -7768,6 +7842,7 @@ async def connect_async(
         sysnr=int(sysnr),
         lang=lang,
         gwhost=gwhost,
+        mysapsso2=mysapsso2,
     )
     # A transactional retry reopens the same route (#75).
     conn._reopen = _open_transport

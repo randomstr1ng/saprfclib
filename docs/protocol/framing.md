@@ -372,7 +372,7 @@ tRFC exchange in `tests/golden/trfc/trfc_reference.json`.
 | 0x0514    | capture     | Session token / connection ID (16B binary, random per session)       |
 | 0x0523    | capture     | Empty; last record of the reply to a server context reset (`reset_server_context.json`) |
 | 0x0667    | capture+probe | 8-byte float64 LE: server-side call duration, microseconds; milliseconds when the partner's kernel release (`0x0013`) begins with a digit below 7 |
-| 0x0670, 0x0671 | established | SAP logon ticket (`MYSAPSSO2`), UTF-16, at most 4096 characters (issue #78) |
+| 0x0670    | capture     | SAP logon ticket (`MYSAPSSO2`) in the logon, single-byte, verbatim; replaces 0x0111 and 0x0117 ([Handshake](handshake.md#logon-with-an-sap-logon-ticket-0x0670)) |
 | 0x3c02    | capture     | BASXML section marker (empty; `<` = 0x3C, `,` = 0x02)               |
 | 0x3c05    | capture     | BASXML content — XML text in UTF-8 (NOT UTF-16LE)                    |
 | 0x4000    | capture     | Binary basXML: `01`, then `01` deflated / `00` plain ([Serialization](serialization.md#binary-basxml-every-value-in-one-document-0x40000x4004)) |

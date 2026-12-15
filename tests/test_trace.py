@@ -226,3 +226,20 @@ def test_no_environment_variable_switches_tracing_on() -> None:
     source = Path(trace_mod.__file__).read_text(encoding="utf-8")
     assert "environ" not in source
     assert "getenv" not in source
+
+
+def test_a_real_logon_frame_has_its_password_zeroed() -> None:
+    """The captured logon frame, not a hand-built one.
+
+    A real logon puts the 12-byte EBCDIC "RFC000000000" between the 80-byte
+    header and the records. Read as a record, it claims a length past the frame,
+    and redaction stopped there with the password still in place.
+    """
+    from saprfclib.invoke import _iter_tlv_records
+
+    frame = (Path(__file__).parent / "golden" / "framing" / "logon_request.bin").read_bytes()[4:]
+    password = dict(_iter_tlv_records(frame[92:]))[0x0117]
+    safe = redact(frame)
+    assert len(safe) == len(frame)
+    assert password not in safe
+    assert dict(_iter_tlv_records(safe[92:]))[0x0117] == bytes(len(password))
