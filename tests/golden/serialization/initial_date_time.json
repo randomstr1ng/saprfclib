@@ -1,0 +1,17 @@
+{
+ "fixture": "initial_date_time",
+ "capture_source": "live capture 2026-12-15, ABAP Platform 2025 (kernel 916): the reference client (pyrfc 3.3.1, NW RFC SDK 7.50) and saprfclib before this fix each calling Z_SAPRFCLIB_DEEP (deep.json) with IS_FLAT = {'C': 'x'}, classic records. The bytes of IS_FLAT-D (DATS, offset 32) and IS_FLAT-T (TIMS, offset 48) in the 0x0203 value, and what ABAP echoed in ES_FLAT. BAPI_USER_CREATE1 refused LOGONDATA with its dates left empty by saprfclib with 'Invalid date' (twice).",
+ "evidence": "tier 1 live capture",
+ "reference": {
+  "D_hex": "30003000300030003000300030003000",
+  "T_hex": "300030003000300030003000",
+  "echo_D": "",
+  "echo_T": "000000"
+ },
+ "saprfclib_before": {
+  "D_hex": "20002000200020002000200020002000",
+  "T_hex": "200020002000200020002000",
+  "echo_D": "",
+  "echo_T": ""
+ }
+}

@@ -565,6 +565,29 @@ which means the password is scrambled as **single-byte** characters even though 
 negotiated `4103` (UTF-16LE) for every other string. `saprfclib` uses single-byte, and a
 live logon succeeds with it. Behaviour for non-ASCII passwords is untested — treat it as an open question.
 
+### Server settings that refuse a WebSocket RFC session
+
+Two server settings end a wRFC session before any call runs, whatever the client sends. Live,
+ABAP Platform 2025 (kernel 916), 2026-12-15, with the reference client (NW RFC SDK 7.50 PL18)
+and saprfclib alike (`wrfc_logon_repeat_logon.json`, `wrfc_plain_http_session.json`):
+
+| Symptom | Setting | Seen |
+|---|---|---|
+| The LOGON reply carries the system id (`0x0450`) and `0x0402` "Name or password is incorrect (repeat logon)", no exception key, no `0x0420`; classic RFC logs the same user on | `rfc/websocket/external_active`: at its default `2` the server takes the client's WebSocket RFC activation from UCON; with none for the client, every wRFC sign-on is refused this way | every user, any password state; with `rfc/websocket/external_active = 1` in the instance profile the same LOGON succeeded |
+| Over plain HTTP (`ws://`), the server closes the session after the upgrade: `TH: WebSocket server session aborted` | `rfc/allow_not_secured_wsrfc`: unset, a session without TLS is only kept from the server's own address | with `rfc/allow_not_secured_wsrfc = 1` the same session logged on |
+
+Past both, `ucon/websocketrfc/active = 1` refuses any function module that is not on the UCON
+WebSocket RFC list: the call is answered with `0x0402` "UCON RFC Rejected; CPROG:… DEST:…
+PARTNER:…", for both clients.
+
+saprfclib names the matching setting in the error for the first two. A refused LOGON is raised,
+also with `allow_restricted_logon=True`: kept after such a reply, the session was closed by the
+server at the next call. `call()` on a WebSocket connection falls back to classic RFC when the
+LOGON fails, and now says so with a warning and a log record, since it leaves TLS behind.
+
+The refused reply is single-byte (`0x0016` = `1101`), the accepted one UTF-16LE (`1100`), on
+the same kernel; the reply is read in the width its `0x0016` gives.
+
 ---
 
 ## Key Protocol Facts

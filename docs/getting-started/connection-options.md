@@ -225,6 +225,10 @@ connection is opened, because reading such a value by truthiness would turn `"0"
   credentials redacted.
 - `metadata_cache=` — share function descriptions between connections.
 - `call_limits=` — bound what one call may send; see [Limiting call arguments](#limiting-call-arguments).
+- `ws_tls=False` — WebSocket RFC over plain HTTP (`ws://`) to an ICM port that serves HTTP;
+  `wsport` must be given. The user, the password and every call cross the network in clear,
+  so it warns and logs. The server must allow it: `rfc/allow_not_secured_wsrfc` in its profile,
+  or the client on the server's own address.
 - `serialization="columns"` or `"columns-zlib"` — offer the column-wise serialization in the
   logon, as the NW RFC SDK does with `SERIALIZATION_FORMAT=CB_SERIALIZATION`. A server that
   agrees answers every call on the connection that way. With `"columns-zlib"` every request is
