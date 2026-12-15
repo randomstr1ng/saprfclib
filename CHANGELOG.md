@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-15
+
+### Upgrading
+
+Two changes alter what existing code sees:
+
+- **An empty DATE or TIME now goes out as zeros** (`00000000` / `000000`), as the reference
+  client sends it, instead of blanks. ABAP stored the blanks as such; code that read them back
+  as blanks now reads the initial value.
+- **A WebSocket RFC call that falls back to classic RFC now warns** (`UserWarning`) and logs.
+  The fallback itself is unchanged.
+
 ### Added
 
 - **WebSocket RFC over plain HTTP** (#129): `connect(..., ws_tls=False)` and
@@ -2312,7 +2324,8 @@ fixtures captured from live SAP systems, but the public API may still change bef
   project and is not this library.
 - Not affiliated with or endorsed by SAP SE. See [NOTICE](NOTICE).
 
-[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/randomstr1ng/saprfclib/compare/v0.1.9...v0.2.0
