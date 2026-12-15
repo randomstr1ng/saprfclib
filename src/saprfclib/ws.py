@@ -52,6 +52,7 @@ from wsproto.events import (
 )
 
 from saprfclib.exceptions import CommunicationError, WebSocketError
+from saprfclib.trace import RfcTrace
 from saprfclib.transport import DEFAULT_READ_TIMEOUT
 
 __all__ = ["WsTransport", "connect_ws"]
@@ -384,9 +385,16 @@ class WsTransport:
         ws_ping_interval: float = 60.0,
         leftover: bytes = b"",
         tls: bool = True,
+        trace: RfcTrace | None = None,
     ) -> None:
         self._sock = tls_sock
         self._tls = tls
+        # Optional trace writer, as on the classic transport: the RFC payload of
+        # every WebSocket message, credentials redacted by RfcTrace. The HTTP upgrade,
+        # which carries the Basic-auth header, is not traced.
+        self.trace = trace
+        # The peer's close, once seen: a send after it reports it (#135).
+        self._peer_close: str | None = None
         self._ws = ws_conn
         # Per-instance cap (mirrors transport.py); tests may shrink it to trip the
         # DoS guard without allocating 128 MiB.
@@ -448,7 +456,7 @@ class WsTransport:
         try:
             data = self._ws.send(BytesMessage(data=payload))
         except Exception as exc:  # noqa: BLE001 - wsproto protocol/state error
-            raise WebSocketError(f"WebSocket send failed: {type(exc).__name__}") from exc
+            raise self._send_error(exc) from exc
         try:
             with self._send_lock:
                 self._sock.sendall(data)
@@ -456,6 +464,31 @@ class WsTransport:
             raise CommunicationError(
                 "WebSocket transport send failed", original_exception=exc
             ) from exc
+        if self.trace is not None:
+            self.trace.frame("Writing", payload)
+
+    def _send_error(self, exc: Exception) -> WebSocketError:
+        """Say why a message could not be sent, instead of naming the wsproto error.
+
+        wsproto refuses a send once the connection has left OPEN. The usual reason is
+        that the peer closed the session: a close read earlier, or one already
+        received and still queued. Either is named with its code and reason; failing
+        that, the connection state and wsproto's own message (#135).
+        """
+        state = getattr(getattr(self._ws, "state", None), "name", "unknown")
+        close = self._peer_close
+        if close is None:
+            try:
+                queued = self.drain_queued_close()
+            except Exception:  # noqa: BLE001 - reporting must not mask the send failure
+                queued = None
+            close = str(queued) if queued is not None else None
+        if close is not None:
+            return WebSocketError(
+                f"WebSocket send failed: the session was already closed ({close}); "
+                f"connection state {state}"
+            )
+        return WebSocketError(f"WebSocket send failed in connection state {state}: {exc}")
 
     def recv_message(self) -> bytes:
         """Receive and reassemble one full binary WebSocket message.
@@ -482,7 +515,10 @@ class WsTransport:
                     chunks.append(event.data)
                     size += incoming
                     if event.message_finished:
-                        return b"".join(chunks)
+                        message = b"".join(chunks)
+                        if self.trace is not None:
+                            self.trace.frame("Read", message)
+                        return message
                 elif isinstance(event, Ping):
                     # Auto-pong inline (never starve the data path — Pitfall 5).
                     with self._send_lock:
@@ -515,7 +551,9 @@ class WsTransport:
                 "; over plain HTTP the server ends a WebSocket RFC session from a "
                 "non-local address unless its profile sets rfc/allow_not_secured_wsrfc"
             )
-        return WebSocketError(f"WebSocket closed by peer (code {event.code}){_detail}{_hint}")
+        text = f"WebSocket closed by peer (code {event.code}){_detail}{_hint}"
+        self._peer_close = text
+        return WebSocketError(text)
 
     def drain_queued_close(self) -> WebSocketError | None:
         """Drain already-parsed wsproto events without blocking on the socket.
@@ -584,6 +622,7 @@ def connect_ws(
     client_key: str | None = None,
     verify: bool = True,
     tls: bool = True,
+    trace: RfcTrace | None = None,
 ) -> WsTransport:
     """Open a wRFC transport and return a :class:`WsTransport` (full D-16 sequence).
 
@@ -689,4 +728,5 @@ def connect_ws(
         ws_ping_interval=ws_ping_interval,
         leftover=b"",  # already seeded via trailing_data above
         tls=tls,
+        trace=trace,
     )

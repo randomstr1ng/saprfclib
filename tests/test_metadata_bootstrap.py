@@ -37,9 +37,26 @@ def _conn_with(*responses: bytes) -> Connection:
     return conn
 
 
+def _conn_refusing_lookups(*responses: bytes) -> Connection:
+    """As _conn_with, with every structure layout lookup refused by the server.
+
+    Only the GFI reply is scripted. A lookup is refused the way a server refuses
+    one, with an ABAP error, so the bootstrap degrades and carries on. Running off
+    the end of the script would read as the connection closing, which now ends the
+    bootstrap instead (#135).
+    """
+    conn = _conn_with(*responses)
+    conn._call_struct_bootstrap = _lookup_refused  # type: ignore[method-assign]
+    return conn
+
+
+def _lookup_refused(tabname: str) -> object:
+    raise AbapApplicationError(key="TABLE_NOT_ACTIVE", message=f"{tabname} not active")
+
+
 def test_bootstrap_parses_a_real_gfi_reply() -> None:
     """44 parameters out of the captured BAPI_USER_GET_DETAIL interface."""
-    conn = _conn_with((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
+    conn = _conn_refusing_lookups((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
     desc = conn._call_bootstrap("BAPI_USER_GET_DETAIL")
 
     assert desc.name == "BAPI_USER_GET_DETAIL"
@@ -57,7 +74,7 @@ def test_bootstrap_parses_a_real_gfi_reply() -> None:
 
 def test_the_function_name_is_normalised_to_upper_case() -> None:
     """Callers pass mixed case; the cache and the wire both want one form."""
-    conn = _conn_with((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
+    conn = _conn_refusing_lookups((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
     desc = conn._call_bootstrap("bapi_user_get_detail")
     assert desc.name == "BAPI_USER_GET_DETAIL"
 
@@ -79,13 +96,13 @@ def test_a_failed_struct_lookup_warns_and_names_what_is_missing(
 ) -> None:
     """The degradation must be loud, and must say which type and which parameter.
 
-    Only the GFI reply is scripted here, so every follow-up
-    RFC_GET_STRUCTURE_DEFINITION runs off the end of the transport. The
+    Only the GFI reply is scripted here, and every follow-up layout lookup is
+    refused (see _conn_with). The
     descriptor still comes back with all 44 parameters -- dropping them would be
     worse -- but each STRUCTURE one is left without a layout. Silence here would
     leave a later encode failing with nothing to say which lookup went wrong.
     """
-    conn = _conn_with((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
+    conn = _conn_refusing_lookups((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
     with caplog.at_level(logging.WARNING, logger="saprfclib.connection"):
         desc = conn._call_bootstrap("BAPI_USER_GET_DETAIL")
 
@@ -109,7 +126,7 @@ def test_a_parameter_without_a_layout_refuses_rather_than_guesses() -> None:
     """
     from saprfclib.codec import encode
 
-    conn = _conn_with((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
+    conn = _conn_refusing_lookups((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
     desc = conn._call_bootstrap("BAPI_USER_GET_DETAIL")
     address = next(f for f in desc.parameters if f.name == "ADDRESS")
     assert address.type_desc is None
@@ -125,11 +142,11 @@ def test_struct_layouts_are_cached_across_parameters() -> None:
     point: 44 parameters produced one attempt per distinct type, not one per
     parameter.
     """
-    conn = _conn_with((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
+    conn = _conn_refusing_lookups((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
     attempted: list[str] = []
     conn._call_struct_bootstrap = lambda t: (  # type: ignore[method-assign]
         attempted.append(t),
-        (_ for _ in ()).throw(OSError("no script")),
+        _lookup_refused(t),
     )[1]
     conn._call_bootstrap("BAPI_USER_GET_DETAIL")
     assert attempted, "structure parameters must trigger a layout lookup"

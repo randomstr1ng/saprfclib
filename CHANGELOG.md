@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A WebSocket RFC session the server closed failed with "WebSocket send failed:
+  LocalProtocolError"** (#135). The metadata bootstrap caught every exception from a
+  structure layout lookup, a lost connection included, logged it and went on, so the next
+  lookup or the call was sent into the closed session. A lookup that loses the connection now
+  ends the call with the server's close (code and reason), on classic RFC as on WebSocket RFC;
+  an ABAP refusal of a lookup is still logged and skipped. A send after a close names it, or
+  the connection state, instead of the wsproto exception.
+
+### Added
+
+- **`trace=` records WebSocket RFC sessions** (#135). An `RfcTrace` on a `wshost` connection
+  stayed empty: the WebSocket transport never wrote to it. It now records the RFC payload of
+  every message in both directions, with the password zeroed as on classic RFC; the HTTP
+  upgrade is not traced.
+
 ## [0.2.4] - 2026-12-15
 
 ### Upgrading
