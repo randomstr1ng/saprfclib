@@ -247,10 +247,13 @@ def test_close_waits_for_the_server_to_end_the_stream() -> None:
         client, WsConnection(ConnectionType.CLIENT), ws_ping_interval=0.0, close_timeout=2.0
     )
 
+    answered = threading.Event()
+
     def answer() -> None:
         server.settimeout(2.0)
         peer.receive_data(server.recv(65536))
         time.sleep(0.3)  # the server takes its time to answer
+        answered.set()
         for event in peer.events():
             if isinstance(event, CloseConnection):
                 server.sendall(peer.send(event.response()))
@@ -258,12 +261,11 @@ def test_close_waits_for_the_server_to_end_the_stream() -> None:
 
     th = threading.Thread(target=answer, daemon=True)
     th.start()
-    started = time.monotonic()
     t.close()
-    waited = time.monotonic() - started
+    # close() returned only once the server had answered and ended the stream. An
+    # ordering check, not a timing one: Windows clocks tick in ~15 ms steps.
+    assert answered.is_set()
     th.join(2.0)
-    # close() returned only once the server had answered and ended the stream.
-    assert 0.3 <= waited < 2.0
 
 
 async def test_connect_async_hands_its_trace_to_the_classic_transport(
