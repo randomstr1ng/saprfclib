@@ -42,7 +42,7 @@ import threading
 import warnings
 
 from wsproto import ConnectionType, WSConnection
-from wsproto.connection import Connection
+from wsproto.connection import Connection, ConnectionState
 from wsproto.events import (
     BytesMessage,
     CloseConnection,
@@ -386,15 +386,21 @@ class WsTransport:
         leftover: bytes = b"",
         tls: bool = True,
         trace: RfcTrace | None = None,
+        close_timeout: float | None = None,
     ) -> None:
         self._sock = tls_sock
+        # How long close() waits for the server to end the stream after the close
+        # frame; None does not wait. connect_ws passes its connect timeout.
+        self._close_timeout = close_timeout
         self._tls = tls
         # Optional trace writer, as on the classic transport: the RFC payload of
         # every WebSocket message, credentials redacted by RfcTrace. The HTTP upgrade,
         # which carries the Basic-auth header, is not traced.
         self.trace = trace
-        # The peer's close, once seen: a send after it reports it (#135).
+        # The peer's close, once seen: a send after it reports it, and close()
+        # answers it with its code (#135).
         self._peer_close: str | None = None
+        self._peer_close_code: int | None = None
         self._ws = ws_conn
         # Per-instance cap (mirrors transport.py); tests may shrink it to trip the
         # DoS guard without allocating 128 MiB.
@@ -441,8 +447,12 @@ class WsTransport:
                     if self._stopped:
                         return
                     self._sock.sendall(self._ws.send(Ping()))
-            except OSError:
-                return  # socket closed underneath us — exit quietly
+            except Exception:  # noqa: BLE001 - see below
+                # The socket closed underneath us (OSError), or the session left OPEN
+                # and wsproto refuses the ping (LocalProtocolError, #135): either way
+                # there is nothing left to keep alive. Exit quietly; the next call
+                # reports the close.
+                return
 
     # -- Transport seam -------------------------------------------------------
     def send_message(self, payload: bytes) -> None:
@@ -553,6 +563,7 @@ class WsTransport:
             )
         text = f"WebSocket closed by peer (code {event.code}){_detail}{_hint}"
         self._peer_close = text
+        self._peer_close_code = event.code
         return WebSocketError(text)
 
     def drain_queued_close(self) -> WebSocketError | None:
@@ -576,8 +587,50 @@ class WsTransport:
                     pass
         return None
 
+    def _send_close_frame(self) -> None:
+        """End the session with a WebSocket close frame, as the reference client does.
+
+        Live 2026-12-15, kernel 916, plain ws:// so the frames are readable: the
+        reference client (NW RFC SDK 7.50 PL18) closes a session with a close frame,
+        code 1000; the server answers with code 1000 and then closes the TCP
+        connection, and the client then closes its side. saprfclib used to close
+        the socket with no close frame at all.
+
+        After sending the close, read until the server ends the stream before
+        closing the socket, as the reference client does: closing at once left the
+        server's answer (and over TLS its close_notify) arriving on a closed
+        socket, which the client's TCP stack answered with a reset. The server
+        answered and closed within milliseconds, over ws:// and wss:// alike.
+        The wait is bounded by the connect timeout: the read timeout defaults to no
+        limit, which would let a server that never closes hold close() forever.
+        With no connect timeout either, close() does not wait.
+
+        A session the server already closed is answered with the server's code
+        (RFC 6455 section 5.5.1), and there is nothing to wait for. Best effort: a
+        socket that is already gone is not an error at teardown.
+        """
+        state = getattr(self._ws, "state", None)
+        if state not in (ConnectionState.OPEN, ConnectionState.REMOTE_CLOSING):
+            return
+        code = 1000
+        if state is ConnectionState.REMOTE_CLOSING and self._peer_close_code is not None:
+            code = self._peer_close_code
+        try:
+            with self._send_lock:
+                self._sock.sendall(self._ws.send(CloseConnection(code=code)))
+        except Exception:  # noqa: BLE001 - teardown must not raise
+            return
+        if state is ConnectionState.REMOTE_CLOSING or self._close_timeout is None:
+            return
+        try:
+            self._sock.settimeout(self._close_timeout)
+            while self._sock.recv(65536):
+                pass  # the server's close answer, then its TLS close_notify, if any
+        except Exception:  # noqa: BLE001 - a timeout or a reset ends the wait
+            return
+
     def close(self) -> None:
-        """Tear down: stop the ping thread, close the socket, join the thread.
+        """Tear down: send a close frame, stop the ping thread, close the socket.
 
         Sets ``_stopped`` FIRST (server.py teardown order) so the ping thread
         exits cleanly, then closes the socket, then joins with a timeout. Safe to
@@ -587,6 +640,7 @@ class WsTransport:
             return
         self._stopped = True
         self._closed = True
+        self._send_close_frame()
         try:
             self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:
@@ -729,4 +783,5 @@ def connect_ws(
         leftover=b"",  # already seeded via trailing_data above
         tls=tls,
         trace=trace,
+        close_timeout=timeout,
     )
