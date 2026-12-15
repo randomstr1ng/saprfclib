@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A table the server changed was missing from a WebSocket RFC result.** A wRFC call
+  registers its tables as the classic one does, and the server may answer with the change it
+  made (`0x0333`/`0x0334`/`0x0336`) instead of the table; the wRFC path dropped it. Live,
+  kernel 916: `STFC_STRUCTURE` over WebSocket now returns its `RFCTABLE` with the appended
+  row (`wrfc_table_changes.json`).
 - **An empty DATE or TIME is sent as zeros.** An unset date or time went out as blanks, which
   ABAP stored as blanks and which `BAPI_USER_CREATE1` refused ("Invalid date"); the reference
   client sends `00000000` / `000000`. Live, `tests/golden/serialization/initial_date_time.json`.

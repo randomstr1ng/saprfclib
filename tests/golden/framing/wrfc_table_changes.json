@@ -1,0 +1,451 @@
+{
+ "message_type": "WRFC_TABLE_CHANGES_REPLY",
+ "capture_source": "live 2026-12-15, ABAP Platform 2025 (kernel 916), WebSocket RFC over wss:// to /sap/bc/rfc, saprfclib calling STFC_STRUCTURE(IMPORTSTRUCT={'RFCINT4': 7}, RFCTABLE=[{'RFCINT4': 1, 'RFCCHAR4': 'row1'}]) after the instance profile set rfc/websocket/external_active = 1 and ucon/websocketrfc/active = 0. The request registers RFCTABLE with DM id 1 (0x0330); the reply carries the row STFC_STRUCTURE appends as a table change (0x0333/0x0334/0x0336), not the table. 'descriptor' is STFC_STRUCTURE's interface as saprfclib resolved it from the same system's metadata.",
+ "evidence": "tier 1 live capture",
+ "sanitised": "nothing to sanitise: the reply carries no address or host name",
+ "sent": {
+  "IMPORTSTRUCT": {
+   "RFCINT4": 7
+  },
+  "RFCTABLE": [
+   {
+    "RFCINT4": 1,
+    "RFCCHAR4": "row1"
+   }
+  ]
+ },
+ "reply_hex": "0500000005000331000400000001033105030000050304200004000000000420051200000512020500144500430048004f00530054005200550043005400020502050010520045005300500054004500580054000205020100144500430048004f00530054005200550043005400020102030108000000000000000020000000000020002000200020000000070000000000000020002000300030003000300030003000300030003000300030003000300030002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000020302010010520045005300500054004500580054000201020301fe530041005000200052002f0033002000520065006c002e002000380031003600200020002000530079007300690064003a00200041003400480020002000200020002000200044006100740065003a00200032003000320036003100320031003500200020002000540069006d0065003a002000310034003000350030003600200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020000203013000505300410050004c0053005400460043002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200001300333000c000000040000000100000002033303340108000000000000f03f5800010001004100340048002000000008000000f1f2f30059005a003100340030003500300036003200300032003600310032003100350020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020002000200020000334033600040000000103360667000800000000002072400667ffff0000ffff",
+ "descriptor": [
+  {
+   "name": "ECHOSTRUCT",
+   "rfctype": 17,
+   "nuc_length": 264,
+   "nuc_offset": 0,
+   "uc_length": 264,
+   "uc_offset": 0,
+   "decimals": 0,
+   "direction": 2,
+   "type_desc": {
+    "name": "RFCTEST",
+    "nuc_size": 139,
+    "uc_size": 264,
+    "fields": [
+     {
+      "name": "RFCFLOAT",
+      "rfctype": 7,
+      "nuc_length": 8,
+      "nuc_offset": 0,
+      "uc_length": 8,
+      "uc_offset": 0,
+      "decimals": 16,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR1",
+      "rfctype": 0,
+      "nuc_length": 1,
+      "nuc_offset": 0,
+      "uc_length": 2,
+      "uc_offset": 8,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT2",
+      "rfctype": 9,
+      "nuc_length": 2,
+      "nuc_offset": 0,
+      "uc_length": 2,
+      "uc_offset": 10,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT1",
+      "rfctype": 10,
+      "nuc_length": 1,
+      "nuc_offset": 0,
+      "uc_length": 1,
+      "uc_offset": 12,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR4",
+      "rfctype": 0,
+      "nuc_length": 4,
+      "nuc_offset": 0,
+      "uc_length": 8,
+      "uc_offset": 14,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT4",
+      "rfctype": 8,
+      "nuc_length": 4,
+      "nuc_offset": 0,
+      "uc_length": 4,
+      "uc_offset": 24,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCHEX3",
+      "rfctype": 4,
+      "nuc_length": 3,
+      "nuc_offset": 0,
+      "uc_length": 3,
+      "uc_offset": 28,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR2",
+      "rfctype": 0,
+      "nuc_length": 2,
+      "nuc_offset": 0,
+      "uc_length": 4,
+      "uc_offset": 32,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCTIME",
+      "rfctype": 3,
+      "nuc_length": 6,
+      "nuc_offset": 0,
+      "uc_length": 12,
+      "uc_offset": 36,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATE",
+      "rfctype": 1,
+      "nuc_length": 8,
+      "nuc_offset": 0,
+      "uc_length": 16,
+      "uc_offset": 48,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATA1",
+      "rfctype": 0,
+      "nuc_length": 50,
+      "nuc_offset": 0,
+      "uc_length": 100,
+      "uc_offset": 64,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATA2",
+      "rfctype": 0,
+      "nuc_length": 50,
+      "nuc_offset": 0,
+      "uc_length": 100,
+      "uc_offset": 164,
+      "decimals": 0,
+      "direction": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "RESPTEXT",
+   "rfctype": 0,
+   "nuc_length": 255,
+   "nuc_offset": 1010,
+   "uc_length": 510,
+   "uc_offset": 2020,
+   "decimals": 0,
+   "direction": 2
+  },
+  {
+   "name": "IMPORTSTRUCT",
+   "rfctype": 17,
+   "nuc_length": 264,
+   "nuc_offset": 0,
+   "uc_length": 264,
+   "uc_offset": 0,
+   "decimals": 0,
+   "direction": 1,
+   "type_desc": {
+    "name": "RFCTEST",
+    "nuc_size": 139,
+    "uc_size": 264,
+    "fields": [
+     {
+      "name": "RFCFLOAT",
+      "rfctype": 7,
+      "nuc_length": 8,
+      "nuc_offset": 0,
+      "uc_length": 8,
+      "uc_offset": 0,
+      "decimals": 16,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR1",
+      "rfctype": 0,
+      "nuc_length": 1,
+      "nuc_offset": 0,
+      "uc_length": 2,
+      "uc_offset": 8,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT2",
+      "rfctype": 9,
+      "nuc_length": 2,
+      "nuc_offset": 0,
+      "uc_length": 2,
+      "uc_offset": 10,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT1",
+      "rfctype": 10,
+      "nuc_length": 1,
+      "nuc_offset": 0,
+      "uc_length": 1,
+      "uc_offset": 12,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR4",
+      "rfctype": 0,
+      "nuc_length": 4,
+      "nuc_offset": 0,
+      "uc_length": 8,
+      "uc_offset": 14,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT4",
+      "rfctype": 8,
+      "nuc_length": 4,
+      "nuc_offset": 0,
+      "uc_length": 4,
+      "uc_offset": 24,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCHEX3",
+      "rfctype": 4,
+      "nuc_length": 3,
+      "nuc_offset": 0,
+      "uc_length": 3,
+      "uc_offset": 28,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR2",
+      "rfctype": 0,
+      "nuc_length": 2,
+      "nuc_offset": 0,
+      "uc_length": 4,
+      "uc_offset": 32,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCTIME",
+      "rfctype": 3,
+      "nuc_length": 6,
+      "nuc_offset": 0,
+      "uc_length": 12,
+      "uc_offset": 36,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATE",
+      "rfctype": 1,
+      "nuc_length": 8,
+      "nuc_offset": 0,
+      "uc_length": 16,
+      "uc_offset": 48,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATA1",
+      "rfctype": 0,
+      "nuc_length": 50,
+      "nuc_offset": 0,
+      "uc_length": 100,
+      "uc_offset": 64,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATA2",
+      "rfctype": 0,
+      "nuc_length": 50,
+      "nuc_offset": 0,
+      "uc_length": 100,
+      "uc_offset": 164,
+      "decimals": 0,
+      "direction": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "RFCTABLE",
+   "rfctype": 5,
+   "nuc_length": 264,
+   "nuc_offset": 0,
+   "uc_length": 264,
+   "uc_offset": 0,
+   "decimals": 0,
+   "direction": 7,
+   "type_desc": {
+    "name": "RFCTEST",
+    "nuc_size": 139,
+    "uc_size": 264,
+    "fields": [
+     {
+      "name": "RFCFLOAT",
+      "rfctype": 7,
+      "nuc_length": 8,
+      "nuc_offset": 0,
+      "uc_length": 8,
+      "uc_offset": 0,
+      "decimals": 16,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR1",
+      "rfctype": 0,
+      "nuc_length": 1,
+      "nuc_offset": 0,
+      "uc_length": 2,
+      "uc_offset": 8,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT2",
+      "rfctype": 9,
+      "nuc_length": 2,
+      "nuc_offset": 0,
+      "uc_length": 2,
+      "uc_offset": 10,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT1",
+      "rfctype": 10,
+      "nuc_length": 1,
+      "nuc_offset": 0,
+      "uc_length": 1,
+      "uc_offset": 12,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR4",
+      "rfctype": 0,
+      "nuc_length": 4,
+      "nuc_offset": 0,
+      "uc_length": 8,
+      "uc_offset": 14,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCINT4",
+      "rfctype": 8,
+      "nuc_length": 4,
+      "nuc_offset": 0,
+      "uc_length": 4,
+      "uc_offset": 24,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCHEX3",
+      "rfctype": 4,
+      "nuc_length": 3,
+      "nuc_offset": 0,
+      "uc_length": 3,
+      "uc_offset": 28,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCCHAR2",
+      "rfctype": 0,
+      "nuc_length": 2,
+      "nuc_offset": 0,
+      "uc_length": 4,
+      "uc_offset": 32,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCTIME",
+      "rfctype": 3,
+      "nuc_length": 6,
+      "nuc_offset": 0,
+      "uc_length": 12,
+      "uc_offset": 36,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATE",
+      "rfctype": 1,
+      "nuc_length": 8,
+      "nuc_offset": 0,
+      "uc_length": 16,
+      "uc_offset": 48,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATA1",
+      "rfctype": 0,
+      "nuc_length": 50,
+      "nuc_offset": 0,
+      "uc_length": 100,
+      "uc_offset": 64,
+      "decimals": 0,
+      "direction": 1
+     },
+     {
+      "name": "RFCDATA2",
+      "rfctype": 0,
+      "nuc_length": 50,
+      "nuc_offset": 0,
+      "uc_length": 100,
+      "uc_offset": 164,
+      "decimals": 0,
+      "direction": 1
+     }
+    ]
+   }
+  }
+ ],
+ "result_rows": [
+  [
+   1,
+   "row1"
+  ],
+  [
+   8,
+   "A4H"
+  ]
+ ]
+}

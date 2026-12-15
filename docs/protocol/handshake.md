@@ -578,7 +578,10 @@ and saprfclib alike (`wrfc_logon_repeat_logon.json`, `wrfc_plain_http_session.js
 
 Past both, `ucon/websocketrfc/active = 1` refuses any function module that is not on the UCON
 WebSocket RFC list: the call is answered with `0x0402` "UCON RFC Rejected; CPROG:… DEST:…
-PARTNER:…", for both clients.
+PARTNER:…", for both clients. With `ucon/websocketrfc/active = 0` as well, `STFC_CONNECTION`
+and `STFC_STRUCTURE` ran over `wss://` and plain `ws://` for both clients and for two users,
+without falling back to classic RFC. `STFC_STRUCTURE`'s table came back as a change to the table
+the call registered, as on the classic path (`wrfc_table_changes.json`).
 
 saprfclib names the matching setting in the error for the first two. A refused LOGON is raised,
 also with `allow_restricted_logon=True`: kept after such a reply, the session was closed by the

@@ -4349,7 +4349,12 @@ class Connection:
         # so the classic parser reads it. Confirmed against reference captures:
         # the metadata reply, the logon reply and a UCON rejection all parse, the
         # last one surfacing as the ABAP error it is.
-        result = parse_invoke_response(invoke_resp, desc)
+        # The request registers each table with a DM id, as on the classic path, so
+        # the server may answer with the changes to it (0x0333/0x0334/0x0336)
+        # instead of the table: live 2026-12-15, kernel 916, STFC_STRUCTURE's
+        # RFCTABLE over WebSocket. Without the ids and the rows sent the changes
+        # were dropped and the table was missing from the result.
+        result = parse_invoke_response(invoke_resp, desc, dm_table_ids(desc, params), params)
         return _convert_date_time_fields(result, desc)
 
     def call(self, func_name: str, **params: object) -> dict[str, Any]:
@@ -4426,14 +4431,18 @@ class Connection:
 
                 if self._is_ws():
                     # wRFC: raw-TLV invoke over WebSocket (no GW header, no COM_HEAD).
-                    frame = _build_ws_invoke_frame(func_name, desc, dict(params))
+                    ws_params = dict(params)
+                    frame = _build_ws_invoke_frame(func_name, desc, ws_params)
                     with _fail_closed(self._session, func_name):
                         self._transport.send_message(frame)
                         response = _join_response_frames(self._transport.recv_message, func_name)
                         self._last_server_duration_s = extract_server_duration(
                             response, _kernel_rel(self._session)
                         )
-                        result = parse_invoke_response(response, desc)
+                        # Table changes, as on the classic path (see _ws_direct_logon_call).
+                        result = parse_invoke_response(
+                            response, desc, dm_table_ids(desc, ws_params), ws_params
+                        )
                 else:
                     # Classic GW-framed invoke (TCP / SNC).
                     call_params = _filter_call_params(
