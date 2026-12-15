@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-15
+
+### Upgrading
+
+- **Treat full-level traces from earlier releases as holding the password.** An `RfcTrace`
+  at `TRACE_FULL` wrote a classic logon's scrambled password, which is reversible, into the
+  file (see Security below). Delete such files or handle them as credentials.
+
 ### Added
 
 - **Logon with an SAP logon ticket** (#78): `connect(..., mysapsso2=ticket)` and
@@ -2343,7 +2351,8 @@ fixtures captured from live SAP systems, but the public API may still change bef
   project and is not this library.
 - Not affiliated with or endorsed by SAP SE. See [NOTICE](NOTICE).
 
-[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.0...v0.2.1
