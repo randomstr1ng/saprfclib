@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-15
+
+### Upgrading
+
+Changes existing code may notice, all on paths that already failed or hung:
+
+- **A lost connection during the metadata lookup now raises at once** with the real cause (for
+  WebSocket RFC, the server's close code and reason), and retires the connection. It used to
+  be logged as a warning, after which the call failed anyway with a less useful error.
+- **WebSocket RFC now honours `connect_timeout`** (10 s by default) for the connect and the
+  upgrade, which had no time limit. The deprecated `timeout=` now also sets the read timeout
+  over WebSocket RFC, as it does on classic RFC.
+- **Closing a WebSocket RFC connection waits for the server's answer**, at most the connect
+  timeout; live it took about 30 ms.
+
 ### Fixed
 
 - **A WebSocket RFC session the server closed failed with "WebSocket send failed:
@@ -2389,7 +2404,8 @@ fixtures captured from live SAP systems, but the public API may still change bef
   project and is not this library.
 - Not affiliated with or endorsed by SAP SE. See [NOTICE](NOTICE).
 
-[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/randomstr1ng/saprfclib/compare/v0.2.1...v0.2.2
