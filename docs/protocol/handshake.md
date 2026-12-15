@@ -593,6 +593,39 @@ the same kernel; the reply is read in the width its `0x0016` gives.
 
 ---
 
+## Logon with an SAP logon ticket (0x0670)
+
+Live capture, ABAP Platform 2025 (kernel 916), 2026-12-15: the reference client (NW RFC SDK
+7.50 PL18) logging on over classic RFC with an SAP logon ticket, the `MYSAPSSO2` cookie of an
+HTTP logon to the same system (`tests/golden/framing/logon_ticket_request.json`).
+
+- **Record `0x0670` carries the ticket**, after the client (`0x0114`) and before the language
+  (`0x0115`): where the user (`0x0111`) and password (`0x0117`) records go in a password logon.
+  Neither of those is sent. Every other record is the password logon's.
+- **The value is the ticket text, single-byte, as the caller gave it.** The reference client
+  does not normalise it: given the cookie value (582 characters, with `%2f`, `%21`, `%3d`
+  escapes) it sent exactly those 582 bytes.
+- **The server reads more than one form.** It accepted the cookie value and the URL-decoded
+  value with `!` kept. It refused the URL-decoded value with `!` turned into `/`, the
+  standard base64 form, as it refused an altered ticket.
+- **The ticket names the user.** Given a user, or a user and password, as well, the reference
+  client sent the same records, and the logon was the ticket's user, also when the user given
+  was a different one. saprfclib refuses the combination instead (`ValueError`).
+- **A refused ticket** gets the password logon's refusal: `RFC_LOGON_FAILURE`, "Name or
+  password is incorrect (repeat logon)", with no return code (`0x0420`).
+- A ticket of 65535 bytes or more takes the extended length form, as captured under
+  "Extended TLV length in the logon".
+
+An `RfcTrace` zeroes `0x0670` as it zeroes `0x0117`.
+
+### Known Gaps
+
+- A ticket logon over WebSocket RFC, and inside SNC, has not been captured; saprfclib refuses
+  both.
+- Record `0x0671` has not been seen on the wire; no capture shows when, if ever, it is sent.
+
+---
+
 ## Key Protocol Facts
 
 | Finding | Evidence | Confidence |

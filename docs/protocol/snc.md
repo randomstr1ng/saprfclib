@@ -300,10 +300,10 @@ and omits the user (0x0111) when no user is given. A password passed together wi
 `tests/golden/snc/snc_logon_tlvs.json`); live with both mechanisms (logged on as
 the mapped user; an unmapped user is refused with "Name or password is incorrect").
 
-This is unrelated to SAP logon tickets (`MYSAPSSO2`), which saprfclib does not support:
-they are a separate logon method, in which a ticket issued and signed by an SAP system is
-presented instead of a password, and they do not involve SNC. No capture of an RFC logon
-with one exists, so its encoding is unknown; it would be a feature of its own.
+This is unrelated to SAP logon tickets (`MYSAPSSO2`): they are a separate logon method, in
+which a ticket issued and signed by an SAP system is presented instead of a password, and
+they do not involve SNC. See [Logon with an SAP logon ticket](handshake.md#logon-with-an-sap-logon-ticket-0x0670).
+A ticket logon inside SNC has not been captured, and saprfclib refuses the combination.
 
 ### CommonCryptoLib GSS mechanism OID
 CommonCryptoLib (`libsapcrypto.so`) uses a SAP-specific GSS mechanism OID rather than a

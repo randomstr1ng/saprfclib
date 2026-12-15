@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Logon with an SAP logon ticket** (#78): `connect(..., mysapsso2=ticket)` and
+  `connect_async(...)` log on with the `MYSAPSSO2` cookie of an HTTP logon instead of a
+  password. The ticket goes in logon record `0x0670`, verbatim, in place of the user and
+  password, as a live reference-client logon on kernel 916 shows
+  (`logon_ticket_request.json`). A user or password given with it raises `ValueError`, since
+  the ticket names the user; so do WebSocket RFC and SNC, which have no capture with a ticket.
+
+### Security
+
+- **`RfcTrace` left the password of a classic logon in the trace file.** A real logon frame
+  has EBCDIC `RFC000000000` between the 80-byte header and the records; redaction read it as
+  a record, stopped, and zeroed nothing. The scrambled password (`0x0117`), which is
+  reversible, reached the file at `TRACE_FULL`. Redaction now skips it, and zeroes a logon
+  ticket (`0x0670`) too. Tested against the captured `logon_request.bin`, which the earlier
+  hand-built test frames did not resemble. A trace written at full level by an earlier
+  release should be treated as holding the password.
+
 ## [0.2.3] - 2026-12-15
 
 ### Upgrading
