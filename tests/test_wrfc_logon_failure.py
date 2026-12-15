@@ -154,3 +154,80 @@ def test_the_accepted_reply_carries_a_result_not_just_an_acknowledgement() -> No
     assert 0x0503 in tags, "success marker"
     assert 0x0417 not in tags, "exception marker must be absent"
     assert 0x0420 in tags, "return code"
+
+
+# --------------------------------------------------------------------------- #
+# The kernel-916 refusal and allow_restricted_logon (#130)
+# --------------------------------------------------------------------------- #
+
+REPEAT_LOGON = Path(__file__).parent / "golden" / "framing" / "wrfc_logon_repeat_logon.json"
+
+
+def _repeat_logon_reply() -> bytes:
+    import json
+
+    return bytes.fromhex(json.loads(REPEAT_LOGON.read_text())["reply_hex"])
+
+
+def test_the_kernel_916_refusal_is_detected() -> None:
+    reply = _repeat_logon_reply()
+    attrs = _ws_parse_logon_response(reply)
+    assert attrs is not None and attrs.sys_id == "A4H" and attrs.kernel_rel == "916"
+    failure = _ws_logon_failure(reply)
+    assert failure is not None
+    assert "Name or password is incorrect (repeat logon)" in str(failure)
+
+
+def _refused(reply: bytes, *, allow: bool) -> str:
+    from saprfclib.connection import Connection
+
+    from ._mocks import MockTransport
+
+    conn = Connection(MockTransport([]), allow_restricted_logon=allow)
+    failure = _ws_logon_failure(reply)
+    assert failure is not None
+    try:
+        conn._ws_logon_refused(failure, _ws_parse_logon_response(reply), reply)
+    except type(failure):
+        # The attributes are kept, so they can still be read after the failure.
+        assert conn._session.attributes is not None
+        return "raised"
+    return "kept"
+
+
+def test_allow_restricted_logon_does_not_keep_a_dead_wrfc_session() -> None:
+    # Both refusals on record leave a session that cannot carry a call: on 793 an
+    # invoke made the work process dump, on 916 the server closed the WebSocket at
+    # the next call (live, 2026-12-15). So the flag changes nothing here.
+    for reply in (FIXTURE.read_bytes(), _repeat_logon_reply()):
+        assert _refused(reply, allow=False) == "raised"
+        assert _refused(reply, allow=True) == "raised"
+
+
+def test_the_fallback_to_classic_rfc_is_announced() -> None:
+    import inspect
+
+    from saprfclib.connection import Connection
+
+    src = inspect.getsource(Connection._ws_classic_fallback)
+    assert "warnings.warn(" in src and "_logger.warning(" in src
+
+
+PLAIN = Path(__file__).parent / "golden" / "framing" / "wrfc_plain_http_session.json"
+
+
+def test_the_refusal_names_the_server_setting_that_causes_it() -> None:
+    text = str(_ws_logon_failure(_repeat_logon_reply()))
+    assert "rfc/websocket/external_active" in text
+    # The kernel-793 failure is an exception in the embedded call, not this refusal.
+    assert "external_active" not in str(_ws_logon_failure(FIXTURE.read_bytes()))
+
+
+def test_a_logon_the_server_accepted_carries_no_failure_and_reads_as_utf16() -> None:
+    import json
+
+    reply = bytes.fromhex(json.loads(PLAIN.read_text())["logon_reply_hex"])
+    assert _ws_logon_failure(reply) is None
+    attrs = _ws_parse_logon_response(reply)
+    # This reply is UTF-16LE, the refused one single-byte: each says so in 0x0016.
+    assert (attrs.sys_id, attrs.kernel_rel, attrs.partner_host) == ("A4H", "916", "vhcala4hci")

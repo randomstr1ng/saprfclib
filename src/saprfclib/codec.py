@@ -1048,9 +1048,13 @@ def encode(rfctype: int, value: Any, field: FieldDesc) -> bytes:
             return _encode_uc_fixed(value, field, pad=" ")
         case rfctype if rfctype == RFCTYPE_NUM:
             return _encode_uc_fixed(value, field, pad="0")
-        case rfctype if rfctype == RFCTYPE_DATE:
-            return _encode_uc_fixed(value, field, pad=" ")
-        case rfctype if rfctype == RFCTYPE_TIME:
+        case rfctype if rfctype in (RFCTYPE_DATE, RFCTYPE_TIME):
+            # An empty date or time is ABAP's initial value, all zeros, as the
+            # reference client sends it: blanks are stored as blanks, and a BAPI that
+            # checks its dates refuses them ("Invalid date"). Live 2026-12-15,
+            # tests/golden/serialization/initial_date_time.json.
+            if value is None or value == "":
+                value = "0" * _char_count(field)
             return _encode_uc_fixed(value, field, pad=" ")
         case rfctype if rfctype == RFCTYPE_BYTE:
             return bytes(value)

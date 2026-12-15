@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **WebSocket RFC over plain HTTP** (#129): `connect(..., ws_tls=False)` and
+  `connect_ws(..., tls=False)` speak `ws://` to an ICM port that serves HTTP, as the NW RFC
+  SDK's `USE_TLS=0` does. TLS stays the default; turning it off warns and logs, and needs
+  `wsport`. The server must allow it: kernel 916 ends such a session from another address
+  unless its profile sets `rfc/allow_not_secured_wsrfc`, and the error now says so.
+
+### Fixed
+
+- **An empty DATE or TIME is sent as zeros.** An unset date or time went out as blanks, which
+  ABAP stored as blanks and which `BAPI_USER_CREATE1` refused ("Invalid date"); the reference
+  client sends `00000000` / `000000`. Live, `tests/golden/serialization/initial_date_time.json`.
+- **The kernel release of a wRFC LOGON reply** was read as UTF-16 when the reply is
+  single-byte (kernel 916's refusal), and came out garbled. The reply's `0x0016` now says
+  which.
+
+### Changed
+
+- **A WebSocket RFC call that falls back to classic RFC now warns and logs.** It used to do so
+  silently, which hid a refused LOGON and left TLS behind without telling the caller.
+- **A refused wRFC LOGON names the server setting behind it** (#130): on kernel 916 every
+  sign-on was refused with "Name or password is incorrect (repeat logon)" while
+  `rfc/websocket/external_active` left WebSocket RFC unactivated for the client, for the
+  reference client too. `allow_restricted_logon` does not keep such a session: the server
+  closed it at the next call.
+
 ## [0.2.2] - 2026-11-30
 
 ### Upgrading

@@ -837,6 +837,19 @@ def _ws_logon_failure(logon_resp: bytes) -> AbapSystemFailure | None:
     code = match.group(1) if match else None
 
     parts = [p for p in (code, key, text) if p]
+    if not key and 0x0450 in tags and 0x0420 not in tags:
+        # The shape of a sign-on the server refused after authenticating the HTTP
+        # upgrade: a text, the system id, no exception key, no return code. Live
+        # 2026-12-15, kernel 916: every wRFC LOGON got it, "Name or password is
+        # incorrect (repeat logon)", for the reference client too and for users that
+        # log on over classic RFC, until rfc/websocket/external_active = 1 (or a UCON
+        # WebSocket RFC activation for the client) let the same LOGON through
+        # (wrfc_logon_repeat_logon.json, wrfc_plain_http_session.json).
+        parts.append(
+            "if every user is refused here but logs on over classic RFC, WebSocket RFC "
+            "is not activated for this client on the server (profile parameter "
+            "rfc/websocket/external_active, UCON WebSocket RFC activation)"
+        )
     return AbapSystemFailure(
         msg_class=_decode_error_text(tags.get(0x0415)) or None,
         msg_type=_decode_error_text(tags.get(0x0416)) or None,
@@ -859,14 +872,19 @@ def _ws_parse_logon_response(data: bytes) -> ConnectionAttributes:
     failed (no SID in response). Never echoes password (T-07-CRED).
     """
     tags = Session._parse_tlv(data)
+    # The reply says how wide its text is, in 0x0016: kernel 793 wrote it, and every
+    # string, in UTF-16LE ("1100", wrfc_logon_receive_error.json), kernel 916 in one
+    # byte per character ("1101", wrfc_logon_repeat_logon.json, live 2026-12-15).
+    # Decoding by trial was wrong: '916 ' decodes as UTF-16 without an error.
+    codepage = tags.get(0x0016, b"")
+    wide = len(codepage) >= 2 and codepage[1::2] == bytes(len(codepage) // 2)
 
     def _d16(v: bytes | None) -> str:
         if not v:
             return ""
-        try:
-            return v.decode("utf-16-le").rstrip("\x00 ")
-        except Exception:
-            return v.decode("ascii", errors="replace").rstrip("\x00 ")
+        if wide:
+            return v.decode("utf-16-le", errors="replace").rstrip("\x00 ")
+        return v.decode("latin-1").rstrip("\x00 ")
 
     sys_id = _d16(tags.get(0x0450))
     if sys_id:
@@ -3354,10 +3372,28 @@ class Connection:
             attrs_ws = _ws_parse_logon_response(logon_resp)
             failure = _ws_logon_failure(logon_resp)
         if failure is not None:
-            if attrs_ws and attrs_ws.sys_id:
-                self._session.complete_ws_first_call(attributes=attrs_ws, codepage="4103")
-            raise failure
+            self._ws_logon_refused(failure, attrs_ws, logon_resp)
+            return
         self._session.complete_ws_first_call(attributes=attrs_ws, codepage="4103")
+
+    def _ws_logon_refused(
+        self,
+        failure: AbapSystemFailure,
+        attrs: ConnectionAttributes | None,
+        logon_resp: bytes,
+    ) -> None:
+        """Raise the failure of a wRFC LOGON whose embedded call failed (#130).
+
+        The attributes the reply carries are kept, so get_connection_attributes()
+        still works. ``allow_restricted_logon`` does not keep such a session, unlike
+        the classic logon: in both refusals on record the session is dead. On kernel
+        793 an invoke sent into it made the work process dump
+        (wrfc_logon_receive_error.json); on kernel 916 the server closed the
+        WebSocket at the next call (wrfc_logon_repeat_logon.json, live 2026-12-15).
+        """
+        if attrs and attrs.sys_id:
+            self._session.complete_ws_first_call(attributes=attrs, codepage="4103")
+        raise failure
 
     def get_connection_attributes(self) -> ConnectionAttributes:
         """Return the negotiated ConnectionAttributes (populated at READY, TRANS-07).
@@ -3504,10 +3540,8 @@ class Connection:
                 # anything that only looks for a sys_id. Sending an invoke into
                 # that session is what makes the work process take a short dump.
                 if (logon_failure := _ws_logon_failure(logon_resp)) is not None:
-                    if attrs_ws and attrs_ws.sys_id:
-                        self._session.complete_ws_first_call(attributes=attrs_ws, codepage="4103")
-                    raise logon_failure
-                if close_exc := self._transport.drain_queued_close():  # type: ignore[attr-defined]
+                    self._ws_logon_refused(logon_failure, attrs_ws, logon_resp)
+                elif close_exc := self._transport.drain_queued_close():  # type: ignore[attr-defined]
                     if attrs_ws and attrs_ws.sys_id:
                         # Auth succeeded (0x0450/sys_id present) and the server then
                         # closed the WebSocket. Complete the attributes so
@@ -4187,9 +4221,23 @@ class Connection:
              ones so future calls on this Connection continue to work; _is_ws()
              will return False after this method returns.
 
+        It is announced, with a warning and a log record: the caller asked for
+        WebSocket RFC, and this sends the credentials and the call over classic RFC
+        instead, without TLS unless the system wraps it. Live on kernel 916 every
+        wRFC LOGON to /sap/bc/rfc was refused ("repeat logon", also for the
+        reference client), and calls succeeded only through this fallback, which
+        hid the refusal (#130).
+
         Never logs credentials (T-07-CRED).
         """
         auth = self._ws_auth or {}
+        _message = (
+            f"saprfclib wRFC: the WebSocket session could not be used for {func_name}; "
+            f"continuing over classic RFC (port 3300 + sysnr), NOT over the WebSocket "
+            f"connection that was asked for"
+        )
+        warnings.warn(_message, stacklevel=3)
+        _logger.warning("%s", _message)
         partner_host = (attrs_ws.partner_host or "").strip() or auth.get("server_host", "")
         sys_number = (attrs_ws.sys_number or "").strip() or auth.get("sysnr", "00")
         sysnr_int = int(sys_number) if sys_number.isdigit() else 0
@@ -5272,6 +5320,7 @@ def connect(
     ws_proxy_user: str | None = None,
     ws_proxy_pass: str | None = None,
     ws_tls_verify: bool = True,
+    ws_tls: bool = True,
     proxy_type: str | None = None,
     proxy_host: str | None = None,
     proxy_port: int | None = None,
@@ -5429,6 +5478,10 @@ def connect(
         raise ValueError(f"serialization={serialization!r} is not available over WebSocket RFC")
     allow_restricted_logon = _flag("allow_restricted_logon", allow_restricted_logon)
     ws_tls_verify = _flag("ws_tls_verify", ws_tls_verify)
+    ws_tls = _flag("ws_tls", ws_tls)
+    if not ws_tls and wshost is not None and wsport is None:
+        # 443 is the TLS default; a plain-HTTP ICM port differs per system.
+        raise ValueError("ws_tls=False needs wsport: the ICM's HTTP port")
     if snc_sso is not None:
         snc_sso = _flag("snc_sso", snc_sso)
     if isinstance(snc_kerberos, (bool, int, str)):  # a KerberosLogin passes as is
@@ -5546,6 +5599,7 @@ def connect(
             passwd=passwd,
             sap_client=client,
             verify=ws_tls_verify,
+            tls=ws_tls,
             timeout=timeout,
             read_timeout=read_timeout,
         )
@@ -7487,6 +7541,7 @@ async def connect_async(
     ws_proxy_user: str | None = None,
     ws_proxy_pass: str | None = None,
     ws_tls_verify: bool = True,
+    ws_tls: bool = True,
     read_timeout: float | None = DEFAULT_READ_TIMEOUT,
     proxy_type: str | None = None,
     proxy_host: str | None = None,
@@ -7537,6 +7592,10 @@ async def connect_async(
         raise ValueError(f"serialization={serialization!r} is not available over WebSocket RFC")
     allow_restricted_logon = _flag("allow_restricted_logon", allow_restricted_logon)
     ws_tls_verify = _flag("ws_tls_verify", ws_tls_verify)
+    ws_tls = _flag("ws_tls", ws_tls)
+    if not ws_tls and wshost is not None and wsport is None:
+        # 443 is the TLS default; a plain-HTTP ICM port differs per system.
+        raise ValueError("ws_tls=False needs wsport: the ICM's HTTP port")
     ms_use_http = _flag("ms_use_http", ms_use_http)
     if snc_sso is not None:
         snc_sso = _flag("snc_sso", snc_sso)
@@ -7583,6 +7642,7 @@ async def connect_async(
             ws_proxy_user=ws_proxy_user,
             ws_proxy_pass=ws_proxy_pass,
             ws_tls_verify=ws_tls_verify,
+            ws_tls=ws_tls,
             proxy_type=proxy_type,
             proxy_host=proxy_host,
             proxy_port=proxy_port,

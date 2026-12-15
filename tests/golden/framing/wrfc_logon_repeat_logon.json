@@ -1,0 +1,11 @@
+{
+ "message_type": "WRFC_LOGON_RESPONSE_REFUSED_REPEAT_LOGON",
+ "capture_source": "live 2026-12-15, ABAP Platform 2025 (SAP_BASIS 816, kernel 916): the reply to saprfclib's wRFC LOGON (embedded RFCPING) over wss://, ICM HTTPS port, path /sap/bc/rfc, for two users that log on over classic RFC (a developer user, and a dialog user with an initial password). The reference client (pyrfc 3.3.1 on the NW RFC SDK 7.50, CommonCryptoLib) got the same refusal for both users, RFC_LOGON_FAILURE 'Name or password is incorrect (repeat logon)', and the same users log on to other ICF services over HTTP with Basic auth (ADT discovery: 200). Keeping the session after this reply and calling STFC_CONNECTION over the same WebSocket: the server closed it (code 1001).",
+ "evidence": "tier 1 live capture",
+ "sanitised": "length-preserving: server address -> 198.51.100.9 (0x0007, 0x0018)",
+ "reply_hex": "01010008010101010101000001010103000400000e0b01030106000b0401000300030200000023010601610001010161001600043131303100160450000341344804500007000f3139382e35312e3130302e3920202000070020002e0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200021000a0000000000000000000000210018000c3139382e35312e3130302e39001800080011766863616c61346863695f4134485f3030000800110001330011001300043931362000130012000438313620001201300020434c5f5745425246435f53544152543d3d3d3d3d3d3d3d3d3d3d3d3d3d3d435001300500000005000402002c4e616d65206f722070617373776f726420697320696e636f72726563742028726570656174206c6f676f6e290402ffff0000ffff",
+ "notes": [
+  "Unlike the kernel-793 reply (wrfc_logon_receive_error.json) this one carries no exception key (0x0403/0x0411) and no return code (0x0420): only 0x0402 with the text, next to the system id 0x0450."
+ ],
+ "cause": "rfc/websocket/external_active was 2 (not set in any profile) and the UCON WebSocket RFC activation views (V_UCON_WSRFCACT) held no entry for any client or virtual host. With external_active = 1 in the instance profile the same users' wRFC LOGON succeeded, for saprfclib and the reference client (wrfc_plain_http_session.json)."
+}

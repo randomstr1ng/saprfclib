@@ -383,8 +383,10 @@ class WsTransport:
         *,
         ws_ping_interval: float = 60.0,
         leftover: bytes = b"",
+        tls: bool = True,
     ) -> None:
         self._sock = tls_sock
+        self._tls = tls
         self._ws = ws_conn
         # Per-instance cap (mirrors transport.py); tests may shrink it to trip the
         # DoS guard without allocating 128 MiB.
@@ -488,9 +490,7 @@ class WsTransport:
                 elif isinstance(event, Pong):
                     continue  # keepalive reply — ignore
                 elif isinstance(event, CloseConnection):
-                    _reason = getattr(event, "message", "") or getattr(event, "reason", "")
-                    _detail = f" reason={_reason!r}" if _reason else ""
-                    raise WebSocketError(f"WebSocket closed by peer (code {event.code}){_detail}")
+                    raise self._close_error(event)
 
             try:
                 data = self._sock.recv(65536)
@@ -501,6 +501,21 @@ class WsTransport:
             if not data:
                 raise CommunicationError("WebSocket connection closed by peer")
             self._ws.receive_data(data)
+
+    def _close_error(self, event: CloseConnection) -> WebSocketError:
+        _reason = getattr(event, "message", "") or getattr(event, "reason", "")
+        _detail = f" reason={_reason!r}" if _reason else ""
+        _hint = ""
+        if not self._tls:
+            # Live 2026-12-15, kernel 916: a session without TLS from an address
+            # other than the server's own was closed after the upgrade ("TH: WebSocket
+            # server session aborted"), for the reference client too, until the
+            # instance profile set rfc/allow_not_secured_wsrfc (wrfc_plain_http_session.json).
+            _hint = (
+                "; over plain HTTP the server ends a WebSocket RFC session from a "
+                "non-local address unless its profile sets rfc/allow_not_secured_wsrfc"
+            )
+        return WebSocketError(f"WebSocket closed by peer (code {event.code}){_detail}{_hint}")
 
     def drain_queued_close(self) -> WebSocketError | None:
         """Drain already-parsed wsproto events without blocking on the socket.
@@ -514,9 +529,7 @@ class WsTransport:
         """
         for event in self._ws.events():
             if isinstance(event, CloseConnection):
-                _reason = getattr(event, "message", "") or getattr(event, "reason", "")
-                _detail = f" reason={_reason!r}" if _reason else ""
-                return WebSocketError(f"WebSocket closed by peer (code {event.code}){_detail}")
+                return self._close_error(event)
             if isinstance(event, Ping):
                 try:
                     with self._send_lock:
@@ -570,6 +583,7 @@ def connect_ws(
     client_cert: str | None = None,
     client_key: str | None = None,
     verify: bool = True,
+    tls: bool = True,
 ) -> WsTransport:
     """Open a wRFC transport and return a :class:`WsTransport` (full D-16 sequence).
 
@@ -591,10 +605,24 @@ def connect_ws(
     caller who asked for a bounded read got an unbounded one and a server that
     stopped answering blocked them forever.
 
+    ``tls=False`` speaks WebSocket over plain HTTP (``ws://``), for an ICM port that
+    serves HTTP: the upgrade and the RFC frames are the same, without the TLS layer
+    (live 2026-12-15, ABAP Platform 2025: the HTTP port answers the upgrade on
+    /sap/bc/rfc with 101). The Basic-auth header and every RFC payload then cross the
+    network in clear, so it warns and logs, as ``verify=False`` does. The reference
+    client has the same switch (``USE_TLS=0``).
+
     Security (T-07-PROXY-CRED / T-07-CRED): ``ws_proxy_pass`` and ``passwd`` are
     used only to build Basic auth tokens and are NEVER logged or embedded in
     exceptions.
     """
+    if not tls:
+        _message = (
+            "saprfclib wRFC: TLS is DISABLED (tls=False). The user, the password and "
+            "every RFC payload cross the network UNENCRYPTED."
+        )
+        warnings.warn(_message, stacklevel=2)
+        _logger.warning("%s", _message)  # survives -W ignore, see _make_ssl_context
     if ws_proxy_host is not None:
         # Connect to the proxy first, then CONNECT-tunnel to the real endpoint.
         raw = socket.create_connection((ws_proxy_host, ws_proxy_port or wsport), timeout=timeout)
@@ -612,13 +640,16 @@ def connect_ws(
                 password=ws_proxy_pass,
             )
 
-        ctx = _make_ssl_context(
-            ca_bundle=ca_bundle,
-            client_cert=client_cert,
-            client_key=client_key,
-            verify=verify,
-        )
-        tls_sock = ctx.wrap_socket(raw, server_hostname=wshost)  # SNI required (BTP)
+        if tls:
+            ctx = _make_ssl_context(
+                ca_bundle=ca_bundle,
+                client_cert=client_cert,
+                client_key=client_key,
+                verify=verify,
+            )
+            tls_sock: socket.socket = ctx.wrap_socket(raw, server_hostname=wshost)  # SNI (BTP)
+        else:
+            tls_sock = raw
     except BaseException:
         try:
             raw.close()
@@ -657,4 +688,5 @@ def connect_ws(
         ws_conn,
         ws_ping_interval=ws_ping_interval,
         leftover=b"",  # already seeded via trailing_data above
+        tls=tls,
     )
