@@ -606,8 +606,25 @@ raises it as `WebSocketError("WebSocket closed by peer (code …) reason=…")` 
   `OPEN`. The error now gives the close's code and reason, or failing that the connection state
   and wsproto's message, instead of the name of the wsproto exception.
 
+- **The session is retired.** A lookup that lost the connection marks the session broken, so
+  the next call is refused with that cause instead of being sent again.
+
 Which call made the server close the session is in the trace: `trace=` records every
 WebSocket message's RFC payload.
+
+### Closing a WebSocket RFC session
+
+Live, ABAP Platform 2025 (kernel 916), 2026-12-15, over plain `ws://` so the frames are
+readable: the reference client (NW RFC SDK 7.50 PL18) ends a session with a WebSocket close
+frame, code 1000. The server answers with a close frame, code 1000, and then closes the TCP
+connection; the client closes its side after that.
+
+saprfclib does the same. It used to close the socket without a close frame. With the frame but
+no wait, the server's answer (over TLS also its `close_notify`) reached a closed socket, and the
+client's TCP stack answered it with a reset. `close()` now reads until the server ends the
+stream, within the connect timeout (`connect_timeout`, 10 s by default; the server answered in
+milliseconds over both `ws://` and `wss://`). A session the server closed first is answered with
+the server's code, and there is nothing to wait for.
 
 ---
 

@@ -15,7 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lookup or the call was sent into the closed session. A lookup that loses the connection now
   ends the call with the server's close (code and reason), on classic RFC as on WebSocket RFC;
   an ABAP refusal of a lookup is still logged and skipped. A send after a close names it, or
-  the connection state, instead of the wsproto exception.
+  the connection state, instead of the wsproto exception. A lookup that loses the connection
+  also retires the session, so the next call is refused with that cause.
+- **`connect_timeout` had no effect on WebSocket RFC.** Only the deprecated `timeout` reached
+  the WebSocket transport, so by default a wRFC connect and upgrade had no time limit, and
+  `timeout=` did not also set the read timeout as it does on classic RFC. Both now behave as on
+  classic RFC.
+- **The WebSocket keepalive thread died with a traceback** ("Exception in thread
+  saprfclib-ws-ping") once the server had closed the session: wsproto refuses the ping then,
+  and the thread caught only socket errors. It now ends quietly.
+- **A WebSocket RFC session ended without a close frame.** `close()` now sends one, code 1000,
+  and waits for the server's answer and the end of the stream before closing the socket, as the
+  reference client does (live, kernel 916); closing at once drew a TCP reset. A session the
+  server closed first is answered with the server's code.
 
 ### Added
 

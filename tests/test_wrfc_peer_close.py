@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -138,3 +139,128 @@ def test_a_wrfc_trace_records_both_directions_and_never_the_password(tmp_path: P
     ).lower()
     assert scrambled.hex() not in dump
     assert "Secret#Pass1" not in text
+
+
+def _events_from(server: socket.socket, peer: WsConnection) -> list[object]:
+    server.settimeout(2.0)
+    peer.receive_data(server.recv(65536))
+    return list(peer.events())
+
+
+def test_close_sends_a_close_frame_with_code_1000() -> None:
+    # Live, kernel 916, ws://: the reference client ends a session with a close frame,
+    # code 1000, and the server answers with 1000. saprfclib sent none.
+    t, server, peer = _session()
+    t.close()
+    closes = [e for e in _events_from(server, peer) if isinstance(e, CloseConnection)]
+    assert [c.code for c in closes] == [1000]
+
+
+def test_close_answers_the_servers_close_with_its_code() -> None:
+    t, server, peer = _session()
+    server.sendall(peer.send(CloseConnection(code=1011, reason="internal error")))
+    with pytest.raises(WebSocketError):
+        t.recv_message()
+    t.close()
+    closes = [e for e in _events_from(server, peer) if isinstance(e, CloseConnection)]
+    assert [c.code for c in closes] == [1011]
+
+
+def test_the_keepalive_thread_ends_quietly_after_the_server_closed() -> None:
+    errors: list[BaseException] = []
+    previous = threading.excepthook
+    threading.excepthook = lambda args: errors.append(args.exc_value)  # type: ignore[assignment]
+    try:
+        client, server = _pair()
+        peer = WsConnection(ConnectionType.SERVER)
+        t = WsTransport(client, WsConnection(ConnectionType.CLIENT), ws_ping_interval=0.05)
+        server.sendall(peer.send(CloseConnection(code=1000)))
+        with pytest.raises(WebSocketError):
+            t.recv_message()
+        assert t._thread is not None
+        t._thread.join(timeout=2.0)
+        assert not t._thread.is_alive()
+        t.close()
+    finally:
+        threading.excepthook = previous
+    # wsproto refuses a ping once the session left OPEN; that used to escape the
+    # thread as an "Exception in thread saprfclib-ws-ping" traceback.
+    assert errors == []
+
+
+def test_a_lost_connection_in_the_lookup_retires_the_session() -> None:
+    from saprfclib.session import SessionState
+    from tests.test_metadata_bootstrap import GOLDEN, _conn_with
+
+    conn = _conn_with((GOLDEN / "gfi_compressed_params_response.bin").read_bytes())
+
+    def lookup(tabname: str) -> object:
+        raise WebSocketError("WebSocket closed by peer (code 1011)")
+
+    conn._call_struct_bootstrap = lookup  # type: ignore[method-assign]
+    with pytest.raises(WebSocketError) as ei:
+        conn.call("BAPI_USER_GET_DETAIL", USERNAME="X")
+    assert any("BAPI_USER_GET_DETAIL" in n for n in getattr(ei.value, "__notes__", []))
+    assert conn._session.state is SessionState.BROKEN
+    # The next call is refused with the cause, not sent into the closed session.
+    with pytest.raises(Exception, match="code 1011"):
+        conn.call("BAPI_USER_GET_DETAIL", USERNAME="X")
+
+
+class _Captured(Exception):
+    pass
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ({}, {"timeout": 10.0, "read_timeout": None}),
+        ({"connect_timeout": 3.0, "read_timeout": 30.0}, {"timeout": 3.0, "read_timeout": 30.0}),
+        ({"timeout": 7.0, "read_timeout": 30.0}, {"timeout": 7.0, "read_timeout": 7.0}),
+    ],
+    ids=["defaults", "explicit", "deprecated-timeout-sets-both"],
+)
+def test_connect_hands_wrfc_the_same_timeouts_as_classic_rfc(
+    monkeypatch: pytest.MonkeyPatch, given: dict, expected: dict
+) -> None:
+    import saprfclib.ws
+    from saprfclib.connection import connect
+
+    seen: dict = {}
+
+    def fake_connect_ws(*args: object, **kwargs: object) -> None:
+        seen.update(kwargs)
+        raise _Captured
+
+    monkeypatch.setattr(saprfclib.ws, "connect_ws", fake_connect_ws)
+    with pytest.raises(_Captured):
+        connect("", "00", "001", user="U", passwd="p", wshost="host1", **given)
+    assert {k: seen[k] for k in expected} == expected
+
+
+def test_close_waits_for_the_server_to_end_the_stream() -> None:
+    # Closing at once left the server's answer arriving on a closed socket, which the
+    # client answered with a TCP reset; the reference client waits for the server.
+    client, server = _pair()
+    peer = WsConnection(ConnectionType.SERVER)
+    t = WsTransport(
+        client, WsConnection(ConnectionType.CLIENT), ws_ping_interval=0.0, close_timeout=2.0
+    )
+
+    def answer() -> None:
+        server.settimeout(2.0)
+        peer.receive_data(server.recv(65536))
+        time.sleep(0.3)  # the server takes its time to answer
+        for event in peer.events():
+            if isinstance(event, CloseConnection):
+                server.sendall(peer.send(event.response()))
+        server.shutdown(socket.SHUT_WR)
+
+    th = threading.Thread(target=answer, daemon=True)
+    th.start()
+    started = time.monotonic()
+    t.close()
+    waited = time.monotonic() - started
+    th.join(2.0)
+    # close() returned only once the server had answered and ended the stream.
+    assert 0.3 <= waited < 2.0

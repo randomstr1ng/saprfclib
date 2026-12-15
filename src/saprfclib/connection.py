@@ -2622,6 +2622,24 @@ def _raise_for_bapi_return(func_name: str, ret: Any) -> None:
 
 
 @contextlib.contextmanager
+def _retire_on_lost_connection(session: Session, func_name: str) -> Iterator[None]:
+    """Retire the session when the metadata lookup for a call loses the connection.
+
+    Wraps the interface and layout lookups that run before a call is sent. A lost
+    connection there (a WebSocket close, a closed socket) leaves nothing to call
+    on: the session is marked BROKEN, so the next call is refused with this cause
+    instead of being sent into the closed session (#135). An ABAP refusal of a
+    lookup is an answer, not a lost connection, and passes through untouched.
+    """
+    try:
+        yield
+    except (CommunicationError, WebSocketError, OSError, EOFError) as exc:
+        session.mark_broken(f"{func_name}: {exc}")
+        exc.add_note(f"saprfclib: while looking up the interface of {func_name}")
+        raise
+
+
+@contextlib.contextmanager
 def _fail_closed(session: Session, func_name: str) -> Iterator[None]:
     """Retire the session if a reply could not be read to its end.
 
@@ -4484,7 +4502,8 @@ class Connection:
                 # Fetch FunctionDesc (cache or bootstrap round-trip, D-21).
                 # In WS_PENDING, _call_bootstrap sends LOGON+RFC_GET_FUNCTION_INTERFACE
                 # and advances the session to READY before returning.
-                desc = get_function_desc(self, func_name, cache=self._cache)
+                with _retire_on_lost_connection(self._session, func_name):
+                    desc = get_function_desc(self, func_name, cache=self._cache)
 
                 # After get_function_desc, session is READY regardless of the ws_pending
                 # path.  Mark IN_CALL now for the actual function invoke that follows.
@@ -4630,7 +4649,8 @@ class Connection:
             self._session._require_state(SessionState.READY)
             self._session.mark_in_call()
             try:
-                desc = get_function_desc(self, func_name, cache=self._cache)
+                with _retire_on_lost_connection(self._session, func_name):
+                    desc = get_function_desc(self, func_name, cache=self._cache)
                 ship = get_function_desc(self, _ARFC_DEST_SHIP, cache=self._cache)
                 call_params = _filter_call_params(
                     func_name,
@@ -4780,7 +4800,8 @@ class Connection:
                 ship = get_function_desc(self, _BGRFC_DEST_SHIP, cache=self._cache)
                 calls = []
                 for func_name, params in buffered_calls:
-                    desc = get_function_desc(self, func_name, cache=self._cache)
+                    with _retire_on_lost_connection(self._session, func_name):
+                        desc = get_function_desc(self, func_name, cache=self._cache)
                     calls.append(
                         (
                             func_name,
@@ -5667,6 +5688,13 @@ def connect(
         # depends on the WebSocket stack at import time.
         from saprfclib.ws import connect_ws
 
+        # The same timeouts as classic RFC (transport.open_transport): the deprecated
+        # ``timeout`` sets both, else ``connect_timeout`` bounds the connect and the
+        # upgrade. Only ``timeout`` reached connect_ws before, so by default a wRFC
+        # connect had no time limit at all, and the close handshake had none to wait
+        # with (#135).
+        if timeout is not None:
+            connect_timeout = read_timeout = timeout
         transport = connect_ws(
             wshost,
             wsport or 443,
@@ -5680,7 +5708,7 @@ def connect(
             sap_client=client,
             verify=ws_tls_verify,
             tls=ws_tls,
-            timeout=timeout,
+            timeout=connect_timeout,
             read_timeout=read_timeout,
             trace=trace,
         )
@@ -6638,10 +6666,16 @@ class AsyncConnection:
                 desc = self._cache.get(cache_key, func_name) if cache_key is not None else None
                 if desc is None:
                     generation = self._cache.generation
-                    try:
-                        desc = await self._call_bootstrap(func_name)
-                    except (OSError, asyncio.IncompleteReadError, EOFError, TimeoutError) as exc:
-                        raise CommunicationError(str(exc), original_exception=exc) from exc
+                    with _retire_on_lost_connection(self._session, func_name):
+                        try:
+                            desc = await self._call_bootstrap(func_name)
+                        except (
+                            OSError,
+                            asyncio.IncompleteReadError,
+                            EOFError,
+                            TimeoutError,
+                        ) as exc:
+                            raise CommunicationError(str(exc), original_exception=exc) from exc
                     if cache_key is not None:
                         self._cache.put(cache_key, desc, generation=generation)
 
@@ -7021,10 +7055,11 @@ class AsyncConnection:
         desc = self._cache.get(cache_key, func_name) if cache_key is not None else None
         if desc is None:
             generation = self._cache.generation
-            try:
-                desc = await self._call_bootstrap(func_name)
-            except (OSError, asyncio.IncompleteReadError, EOFError, TimeoutError) as exc:
-                raise CommunicationError(str(exc), original_exception=exc) from exc
+            with _retire_on_lost_connection(self._session, func_name):
+                try:
+                    desc = await self._call_bootstrap(func_name)
+                except (OSError, asyncio.IncompleteReadError, EOFError, TimeoutError) as exc:
+                    raise CommunicationError(str(exc), original_exception=exc) from exc
             if cache_key is not None:
                 self._cache.put(cache_key, desc, generation=generation)
         return desc
