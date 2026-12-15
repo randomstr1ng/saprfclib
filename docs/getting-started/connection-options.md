@@ -241,7 +241,8 @@ conn = saprfclib.connect(ashost="10.0.1.5", sysnr=0, client="100", mysapsso2=tic
 - `port` — gateway port, overriding `3300 + sysnr` (or `4800 + sysnr` with SNC).
 - `allow_restricted_logon=True` — keep a connection whose logon succeeded but whose embedded
   `RFCPING` was refused (typically a user without `S_RFC` for it), instead of raising.
-- `trace=` — an `RfcTrace`, which writes every frame in the NW RFC SDK's trace format with
+- `trace=` — an `RfcTrace` (for `connect` and `connect_async`), which writes every frame in the
+  NW RFC SDK's trace format with
   credentials (password and logon ticket) redacted. Over WebSocket RFC it records the RFC
   payload of every WebSocket message; the HTTP upgrade, which carries the Basic-auth header, is
   not traced.
