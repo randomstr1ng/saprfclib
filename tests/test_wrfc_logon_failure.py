@@ -231,3 +231,51 @@ def test_a_logon_the_server_accepted_carries_no_failure_and_reads_as_utf16() -> 
     attrs = _ws_parse_logon_response(reply)
     # This reply is UTF-16LE, the refused one single-byte: each says so in 0x0016.
     assert (attrs.sys_id, attrs.kernel_rel, attrs.partner_host) == ("A4H", "916", "vhcala4hci")
+
+
+# --------------------------------------------------------------------------- #
+# Table changes in a wRFC reply
+# --------------------------------------------------------------------------- #
+
+CHANGES = Path(__file__).parent / "golden" / "framing" / "wrfc_table_changes.json"
+
+
+def _field(d: dict) -> object:
+    from saprfclib.types import FieldDesc, TypeDesc
+
+    td = d.get("type_desc")
+    type_desc = (
+        TypeDesc(td["name"], [_field(f) for f in td["fields"]], td["nuc_size"], td["uc_size"])
+        if td
+        else None
+    )
+    kw = {k: v for k, v in d.items() if k != "type_desc"}
+    return FieldDesc(type_desc=type_desc, **kw)
+
+
+def test_a_wrfc_reply_with_table_changes_returns_the_whole_table() -> None:
+    import json
+
+    from saprfclib.invoke import dm_table_ids, parse_invoke_response
+    from saprfclib.types import FunctionDesc
+
+    fx = json.loads(CHANGES.read_text())
+    desc = FunctionDesc("STFC_STRUCTURE", [_field(p) for p in fx["descriptor"]])
+    reply, sent = bytes.fromhex(fx["reply_hex"]), fx["sent"]
+    # Without the DM ids and the rows sent, the change is dropped with the table.
+    assert "RFCTABLE" not in parse_invoke_response(reply, desc)
+    result = parse_invoke_response(reply, desc, dm_table_ids(desc, sent), sent)
+    rows = [[r["RFCINT4"], r["RFCCHAR4"]] for r in result["RFCTABLE"]]
+    assert rows == fx["result_rows"]
+
+
+def test_both_wrfc_call_paths_hand_the_parser_the_table_ids() -> None:
+    import inspect
+
+    from saprfclib.connection import Connection
+
+    for name in ("call", "_ws_direct_logon_call"):
+        src = inspect.getsource(getattr(Connection, name))
+        ws = src[src.index("_build_ws_invoke_frame") :]
+        call = ws[ws.index("parse_invoke_response(") :][:200]
+        assert "dm_table_ids(" in call, name
