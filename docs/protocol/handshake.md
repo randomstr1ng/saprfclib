@@ -591,6 +591,24 @@ LOGON fails, and now says so with a warning and a log record, since it leaves TL
 The refused reply is single-byte (`0x0016` = `1101`), the accepted one UTF-16LE (`1100`), on
 the same kernel; the reply is read in the width its `0x0016` gives.
 
+### A session the server closes during a call
+
+The server can close a WebSocket RFC session after the LOGON, partway through a call or its
+metadata lookups (#135). A close is a WebSocket close frame with a code and a reason. saprfclib
+raises it as `WebSocketError("WebSocket closed by peer (code …) reason=…")` and does not go on:
+
+- **The metadata bootstrap stops at a lost connection.** A structure layout lookup that the
+  server refuses with an ABAP error is logged and skipped, and the parameter is left without a
+  layout. A lookup that loses the connection (a WebSocket close, or a closed socket on classic
+  RFC) ends the call with that error. It used to be logged and skipped too, so the next lookup
+  or the call itself was sent into the closed session.
+- **A send after a close names the close.** wsproto refuses to send once the session has left
+  `OPEN`. The error now gives the close's code and reason, or failing that the connection state
+  and wsproto's message, instead of the name of the wsproto exception.
+
+Which call made the server close the session is in the trace: `trace=` records every
+WebSocket message's RFC payload.
+
 ---
 
 ## Logon with an SAP logon ticket (0x0670)

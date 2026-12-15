@@ -242,7 +242,9 @@ conn = saprfclib.connect(ashost="10.0.1.5", sysnr=0, client="100", mysapsso2=tic
 - `allow_restricted_logon=True` — keep a connection whose logon succeeded but whose embedded
   `RFCPING` was refused (typically a user without `S_RFC` for it), instead of raising.
 - `trace=` — an `RfcTrace`, which writes every frame in the NW RFC SDK's trace format with
-  credentials (password and logon ticket) redacted.
+  credentials (password and logon ticket) redacted. Over WebSocket RFC it records the RFC
+  payload of every WebSocket message; the HTTP upgrade, which carries the Basic-auth header, is
+  not traced.
 - `metadata_cache=` — share function descriptions between connections.
 - `call_limits=` — bound what one call may send; see [Limiting call arguments](#limiting-call-arguments).
 - `ws_tls=False` — WebSocket RFC over plain HTTP (`ws://`) to an ICM port that serves HTTP;

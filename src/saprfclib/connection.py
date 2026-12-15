@@ -3765,6 +3765,11 @@ class Connection:
             if tabname not in self._struct_desc_cache:
                 try:
                     self._struct_desc_cache[tabname] = self._call_struct_bootstrap(tabname)
+                except (CommunicationError, WebSocketError, OSError, EOFError):
+                    # The connection itself failed: going on would send the next
+                    # lookup or the call into a closed session, and the caller would
+                    # see that send fail instead of this (#135).
+                    raise
                 except Exception as exc:
                     # Leaving type_desc=None makes encode/decode fail later with no
                     # hint as to which lookup went wrong, so record it here.
@@ -5677,6 +5682,7 @@ def connect(
             tls=ws_tls,
             timeout=timeout,
             read_timeout=read_timeout,
+            trace=trace,
         )
         conn = Connection(
             transport,  # type: ignore[arg-type]
@@ -6379,6 +6385,11 @@ class AsyncConnection:
             if tabname not in self._struct_desc_cache:
                 try:
                     self._struct_desc_cache[tabname] = await self._call_struct_bootstrap(tabname)
+                except (CommunicationError, WebSocketError, OSError, EOFError):
+                    # The connection itself failed: going on would send the next
+                    # lookup or the call into a closed session, and the caller would
+                    # see that send fail instead of this (#135).
+                    raise
                 except Exception as exc:
                     # Leaving type_desc=None makes encode/decode fail later with no
                     # hint as to which lookup went wrong, so record it here.
